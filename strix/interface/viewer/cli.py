@@ -8,8 +8,10 @@ import time
 from typing import TYPE_CHECKING
 
 from rich.console import Console
+from rich.markup import escape
 
 from strix.core.paths import RUNS_DIR_NAME, runs_base_dir
+from strix.interface.terminal_text import sanitize_terminal_text
 from strix.interface.viewer.server import (
     authorized_url,
     bundle_is_built,
@@ -82,12 +84,12 @@ def run_view(argv: list[str]) -> None:
 
     state_label = _state_label(summary)
     console.print()
-    console.print(f"Serving [bold white]{run_name}[/] ({state_label}) at:")
+    console.print(f"Serving [bold white]{escape(sanitize_terminal_text(run_name))}[/] ({state_label}) at:")
     # Print the URL alone on its own line with soft_wrap so Rich never inserts a
     # wrap into the (long, tokened) link -- that keeps it selectable/copyable.
     console.print(f"  [#60a5fa]{open_url}[/]", soft_wrap=True)
-    console.print("[dim]This link authorizes the browser; anyone you share it with can steer[/]")
-    console.print("[dim]a live scan and browse history. Press Ctrl-C to stop the viewer.[/]")
+    console.print("[dim]Keep this link private. It grants access to saved run history.[/]")
+    console.print("[dim]Standalone viewing is read-only. Press Ctrl-C to stop the viewer.[/]")
     console.print()
 
     try:
@@ -129,14 +131,15 @@ def _fail_no_run(console: Console, *, requested: str | None) -> NoReturn:
     available = [child.name for child in viewer_run_dirs(runs_base_dir())]
 
     if requested:
-        console.print(f"[bold red]No run named '{requested}' under ./{RUNS_DIR_NAME}.[/]")
+        label = escape(sanitize_terminal_text(requested))
+        console.print(f"[bold red]No run named '{label}' under ./{RUNS_DIR_NAME}.[/]")
     else:
         console.print(f"[bold red]No runs found under ./{RUNS_DIR_NAME}.[/]")
 
     if available:
         console.print("Available runs:")
         for name in available[:20]:
-            console.print(f"  [cyan]{name}[/]")
+            console.print(f"  [cyan]{escape(sanitize_terminal_text(name))}[/]")
     raise SystemExit(1)
 
 

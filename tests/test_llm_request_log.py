@@ -226,9 +226,7 @@ def test_litellm_anthropic_block_prefers_header_id_over_body_id() -> None:
     assert event.status_code == 400
     assert event.provider_request_id == "req_HeaderWins01"
     assert event.error_type == "AnthropicError"
-    assert event.error_message is not None
-    assert "content filtering policy" in event.error_message
-    assert "req_011CVBodyOnly00" in event.error_message
+    assert event.error_message is None
 
 
 def test_litellm_anthropic_block_falls_back_to_body_id() -> None:
@@ -257,7 +255,7 @@ def test_litellm_failure_without_any_request_id_is_none_not_fabricated() -> None
         _anthropic_kwargs(exc), None, None, None, outcome="error"
     )
     assert event.provider_request_id is None
-    assert event.error_message == "internal error"
+    assert event.error_message is None
 
 
 def test_litellm_failure_without_exception_object_uses_error_information() -> None:
@@ -285,13 +283,13 @@ def test_litellm_timeout_is_an_error_event_with_no_status() -> None:
     assert event.provider_request_id is None
 
 
-def test_litellm_failure_message_is_the_providers_text() -> None:
+def test_litellm_failure_omits_raw_provider_text() -> None:
     exc = _anthropic_error(401, "invalid x-api-key")
     event = request_log.event_from_litellm(
         _anthropic_kwargs(exc), None, None, None, outcome="error"
     )
-    assert event.error_message is not None
-    assert "invalid x-api-key" in event.error_message
+    assert event.error_message is None
+    assert "invalid x-api-key" not in str(event.to_dict())
 
 
 def test_litellm_streaming_flag_and_call_id() -> None:
@@ -423,7 +421,7 @@ def test_log_line_names_upstream_recorded_during_attempt(
 # --------------------------------------------------------------------------- #
 
 
-def test_response_headers_keep_everything_as_sent() -> None:
+def test_response_headers_keep_only_diagnostics() -> None:
     picked = request_log.headers_from_response(
         {
             "llm_provider-anthropic-ratelimit-requests-remaining": "49",
@@ -452,23 +450,20 @@ def test_response_headers_keep_everything_as_sent() -> None:
         "cf-ray": "8f0-FRA",
         "x-should-retry": "false",
         "openai-processing-ms": "812",
-        "www-authenticate": "Bearer realm=x",
-        "set-cookie": "__cf_bm=abc",
-        "x-vendor-new-header": "kept without a code change",
     }
     assert request_log.headers_from_response({}) is None
     assert request_log.headers_from_response(None) is None
 
 
 def test_response_headers_are_bounded() -> None:
-    headers = {f"x-h{i}": "v" * 5000 for i in range(200)}
+    headers = {f"x-ratelimit-h{i}": "v" * 5000 for i in range(200)}
     picked = request_log.headers_from_response(headers)
     assert picked is not None
     assert len(picked) == request_log.HEADERS_MAX_COUNT
     assert all(len(v) <= request_log.HEADER_VALUE_MAX_CHARS for v in picked.values())
 
 
-def test_details_keep_everything_as_written_and_bound_it() -> None:
+def test_details_omit_custom_headers_and_urls_and_bound_the_rest() -> None:
     details = request_log.bound_details(
         {
             "max_tokens": 4096,
@@ -494,8 +489,6 @@ def test_details_keep_everything_as_written_and_bound_it() -> None:
         "temperature": 0,
         "thinking": {"type": "enabled", "budget_tokens": 1024},
         "tools": [{"name": "t"}],
-        "extra_headers": {"x-title": "strix"},
-        "api_base": "https://gw.example/v1?tenant=abc",
         "usage": {
             "input_tokens": 10,
             "cache_creation_input_tokens": 3,
@@ -587,14 +580,12 @@ def test_litellm_success_carries_sizes_finish_reason_headers_and_details() -> No
         "request-id": "req_ok",
         "anthropic-ratelimit-requests-remaining": "49",
         "anthropic-ratelimit-tokens-remaining": "39000",
-        "anthropic-organization-id": "org-123",
     }
     assert event.details is not None
     assert event.details["request"] == {
         "max_tokens": 4096,
         "temperature": 0,
         "tools": [{"name": "a"}, {"name": "b"}],
-        "extra_headers": {"authorization": "Bearer x"},
         "message_count": 1,
         "tool_count": 2,
     }
@@ -752,10 +743,7 @@ def test_litellm_api_error_with_headers_keeps_its_status() -> None:
     assert event.provider_request_id == "req_529"
     assert event.response_bytes == len(body.encode())
     assert event.details is not None
-    assert event.details["error"]["body"] == {
-        "type": "error",
-        "error": {"type": "overloaded_error", "message": "Overloaded"},
-    }
+    assert "body" not in event.details.get("error", {})
 
 
 def test_litellm_mapped_error_without_a_json_body_has_no_size_but_keeps_its_status() -> None:
@@ -1075,7 +1063,7 @@ async def test_openai_route_success_reads_request_id_and_headers_from_the_wire(
     assert event.response_headers is not None
     assert event.response_headers["openai-processing-ms"] == "812"
     assert event.response_headers["x-ratelimit-remaining-tokens"] == "999"
-    assert event.response_headers["set-cookie"] == "__cf_bm=abc"
+    assert "set-cookie" not in event.response_headers
 
 
 @pytest.mark.asyncio
@@ -1389,7 +1377,6 @@ async def test_openai_route_error_carries_response_headers_and_body_size(
         "x-ratelimit-remaining-tokens": "0",
         "x-ratelimit-reset-tokens": "6ms",
         "retry-after": "1",
-        "openai-organization": "org-secret",
         "content-length": str(len(body.encode())),
         "content-type": "text/plain; charset=utf-8",
     }
@@ -1482,6 +1469,7 @@ def test_failure_text_plain_exception_unchanged() -> None:
     assert request_log.failure_text(RuntimeError("")) == "RuntimeError"
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_extra_headers_openai_client_rides_the_observed_shared_client(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1495,7 +1483,30 @@ def test_extra_headers_openai_client_rides_the_observed_shared_client(
     assert request_log.record_http_reply in client._client.event_hooks["response"]
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_codex_client_is_observed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(codex, "get_valid_token", lambda: ("access", "acct"))
     client = codex.build_openai_client()
     assert request_log.record_http_reply in client._client.event_hooks["response"]
+
+
+def test_structured_credentials_do_not_enter_diagnostics() -> None:
+    marker = "marker-private"
+    assert request_log.bound_details(
+        {
+            "nested": [
+                {
+                    "Extra_Headers": {"custom": marker},
+                    "extra_body": {"custom": marker},
+                    "api_key": marker,
+                    "access_token": marker,
+                    "password": marker,
+                    "max_tokens": 20,
+                }
+            ]
+        }
+    ) == {"nested": [{"max_tokens": 20}]}
+    assert (
+        request_log.headers_from_response({"llm_provider-Set-Cookie": marker, "X-Custom": marker})
+        is None
+    )

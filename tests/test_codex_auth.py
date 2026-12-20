@@ -314,3 +314,12 @@ def test_get_valid_token_raises_when_not_signed_in() -> None:
     with pytest.raises(codex.CodexAuthError) as exc:
         codex.get_valid_token()
     assert exc.value.code == "not_authenticated"
+
+
+@pytest.mark.parametrize("contents", ["[1]", "{broken"])
+def test_corrupt_auth_is_preserved(_tmp_store: Path, contents: str) -> None:
+    _tmp_store.parent.mkdir(parents=True)
+    _tmp_store.write_text(contents)
+    with pytest.raises((TypeError, ValueError)):
+        codex.save_record({"type": "oauth"})
+    assert _tmp_store.read_text() == contents

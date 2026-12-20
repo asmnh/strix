@@ -14,7 +14,7 @@ import base64
 import contextlib
 import hashlib
 import json
-import logging
+import os
 import secrets
 import threading
 import time
@@ -25,16 +25,13 @@ from typing import TYPE_CHECKING, Any
 import requests
 
 from strix.config.inference import require_hosted
-from strix.utils.secret_files import write_secret_text
+from strix.utils.secret_files import read_secret_object, write_secret_text
 
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from openai import AsyncOpenAI
-
-
-logger = logging.getLogger(__name__)
 
 
 PROVIDER = "codex"
@@ -62,11 +59,7 @@ AUTH_PATH = Path.home() / ".strix" / "subscription-auth.json"
 
 
 def _read_store() -> dict[str, Any]:
-    try:
-        data = json.loads(AUTH_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    return read_secret_object(AUTH_PATH)
 
 
 def _write_store(data: dict[str, Any]) -> None:
@@ -112,20 +105,15 @@ def _refresh_guard() -> Iterator[None]:
         try:
             import fcntl
 
-            lock_path = AUTH_PATH.with_suffix(".lock")
-            lock_path.parent.mkdir(parents=True, exist_ok=True)
-            handle = lock_path.open("w")
-        except (ImportError, OSError):
+        except ImportError:
             yield
             return
-        try:
-            with contextlib.suppress(OSError):
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        lock_path = AUTH_PATH.with_suffix(".lock")
+        lock_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(fd, "r+") as handle:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
             yield
-        finally:
-            with contextlib.suppress(OSError):
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-            handle.close()
 
 
 class CodexAuthError(Exception):
@@ -218,7 +206,6 @@ def _first(query: dict[str, list[str]], key: str) -> str | None:
 
 def _post_form(payload: dict[str, str]) -> dict[str, Any]:
     require_hosted()
-    detail = ""
     try:
         with requests.post(
             TOKEN_URL,
@@ -229,12 +216,10 @@ def _post_form(payload: dict[str, str]) -> dict[str, Any]:
         ) as response:
             status_code = response.status_code
             body = response.content
-            if status_code >= 400:
-                detail = response.text[:300]
     except requests.RequestException as exc:
-        raise CodexAuthError("unavailable", str(exc)) from exc
+        raise CodexAuthError("unavailable", type(exc).__name__) from None
     if status_code >= 400:
-        raise CodexAuthError("token_http_error", f"HTTP {status_code}: {detail}")
+        raise CodexAuthError("token_http_error", f"HTTP {status_code}")
     data = json.loads(body or b"{}")
     if not isinstance(data, dict):
         raise CodexAuthError("bad_response", "token endpoint returned non-object")

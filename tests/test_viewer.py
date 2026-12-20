@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 import urllib.error
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from strix.core.paths import latest_run_dir, runs_base_dir
+from strix.interface.viewer import server
 from strix.interface.viewer.cli import _state_label, run_view
 from strix.interface.viewer.server import serve
 from strix.interface.viewer.transcript import (
@@ -309,8 +311,9 @@ def _bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_capability_issued_only_for_tokened_bootstrap(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
+    caplog.set_level(logging.DEBUG, logger="strix.interface.viewer.server")
     run_dir = _make_run(tmp_path, "cookie", status="running", end_time=None)
     assets = tmp_path / "bundle"
     (assets / "assets").mkdir(parents=True)
@@ -331,6 +334,9 @@ def test_capability_issued_only_for_tokened_bootstrap(
         # Only the correct bootstrap token mints the session cookie.
         with urllib.request.urlopen(f"{url}/?token={token}") as resp:  # noqa: S310  # nosec B310
             cookie = str(resp.headers.get("Set-Cookie", ""))
+            assert resp.headers["Referrer-Policy"] == "no-referrer"
+            assert resp.headers["Cache-Control"] == "no-store"
+        assert token not in caplog.text
         assert f"{_cookie_name(url)}=" in cookie
         assert "HttpOnly" in cookie and "SameSite=Strict" in cookie
 
@@ -474,6 +480,7 @@ def test_steer_requires_session_cookie(tmp_path: Path, monkeypatch: pytest.Monke
         _, _, caps = _get(url + "/api/capabilities", cookie=cookie)
         assert json.loads(caps) == {"can_steer": True, "launched_run": "steer"}
         path = "/api/agents/steer"
+        assert _post(url, path, {**body, "padding": "x" * 65536}, cookie=cookie)[0] == 400
         assert _post(url, path, {**body, "run": "other"}, cookie=cookie)[0] == 409
         assert delivered == []
 
@@ -545,3 +552,16 @@ def test_server_rejects_path_traversal(tmp_path: Path, monkeypatch: pytest.Monke
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_viewer_browser_failure_keeps_link_private(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fail(url: str) -> None:
+        raise OSError(url)
+
+    monkeypatch.setattr(server.webbrowser, "open", fail)
+    with caplog.at_level(logging.DEBUG, logger=server.__name__):
+        server._open_browser("http://127.0.0.1/?token=marker-private")
+    assert "could not open" in caplog.text
+    assert "marker-private" not in caplog.text

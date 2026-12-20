@@ -83,7 +83,7 @@ def persist_current() -> None:
     """
     s = load_settings()
     target = _override or _DEFAULT_PATH
-    target.parent.mkdir(parents=True, exist_ok=True)
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
 
     env_block = _drop_stale_llm_connection(_read_env_block(target))
     for sub_name in type(s).model_fields:

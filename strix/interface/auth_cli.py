@@ -39,7 +39,7 @@ LOGIN_PROVIDER = "chatgpt"
 _ACCEPTED_PROVIDERS = frozenset({LOGIN_PROVIDER, codex.PROVIDER})
 
 _USAGE = (
-    "Usage:\n  strix auth login chatgpt [--manual] [--inference-mode hosted]"
+    "Usage:\n  strix auth login chatgpt [--manual] --inference-mode hosted"
     "\n  strix auth status\n  strix auth logout"
 )
 
@@ -256,7 +256,7 @@ def _first(query: dict[str, list[str]], key: str) -> str | None:
 def _status(console: Console) -> int:
     record = codex.read_record()
     if record is None:
-        console.print("[yellow]Not signed in.[/] Run [cyan]strix auth login chatgpt[/] to sign in.")
+        console.print("[yellow]Not signed in.[/] Provider login requires hosted permission.")
         return 1
     settings = load_settings()
     console.print("[green]Signed in[/] with a ChatGPT subscription.")

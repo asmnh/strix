@@ -1,10 +1,7 @@
 """Update notifications and self-update for the strix CLI.
 
-Follows the pattern used by tools like gh, uv, and pip: a background,
-rate-limited (once per 24h) check against the release source, a cached
-result in ``~/.strix``, a non-intrusive notice with the upgrade command
-for the detected install method, and a ``strix --update`` self-update
-path for the standalone binary install.
+Background checks require an explicit opt-in and cache results in ``~/.strix``.
+Explicit self-updates use upstream releases and can replace this fork.
 """
 
 from __future__ import annotations

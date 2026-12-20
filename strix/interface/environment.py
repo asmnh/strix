@@ -42,7 +42,7 @@ def validate_environment() -> None:
         if not codex.is_authenticated():
             console.print(
                 f"[red]STRIX_LLM={settings.llm.model} uses your ChatGPT subscription, "
-                "but you're not signed in.[/] Run [cyan]strix auth login chatgpt[/] first."
+                "but you're not signed in.[/] Provider login requires hosted permission."
             )
             sys.exit(1)
         logger.info("Environment OK (ChatGPT subscription)")
