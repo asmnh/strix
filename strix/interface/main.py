@@ -92,8 +92,8 @@ def _subscription_error_hint(exc: BaseException) -> str | None:
         or "invalid_grant" in joined
     ):
         return (
-            "Your ChatGPT sign-in has expired or was revoked. "
-            "Signing in again requires explicit hosted inference permission."
+            "Your ChatGPT sign-in has expired or was revoked. Sign in again:\n"
+            "  strix auth login chatgpt"
         )
     return None
 

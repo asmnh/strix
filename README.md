@@ -1,6 +1,6 @@
 # Strix — privacy fork
 
-Private model endpoints are the default. Public providers require explicit permission on each invocation. The fork removes first-party analytics, Strix Cloud accounts and email verification. The local viewer session grants access to the eligible history in its run directory.
+This fork removes first-party analytics, Strix Cloud accounts and email verification. It keeps upstream model provider behavior. **The configured provider can receive prompts, source code and tool output.**
 
 This branch uses upstream Docker behavior. It adds no dedicated daemon, mount isolation or network filtering. External integrations and image downloads can still contact other services.
 
@@ -146,7 +146,7 @@ strix -n --target https://your-app.com
 
 This fork keeps the original settings and run directories. Settings can include plaintext API keys and custom headers. Keep the files and backups private. The [configuration reference](docs/advanced/configuration.mdx) explains model access, recording and linked files.
 
-The `--inference-mode` option defaults to `private` every time. Public provider access and login require an explicit `hosted` selection for that invocation. Saved credentials do not grant permission. GitHub Actions is disabled on this fork.
+GitHub Actions is disabled on this fork.
 
 #### Connect your own MCP servers
 

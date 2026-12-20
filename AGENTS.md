@@ -18,7 +18,7 @@ Target-specific workflows built on the same engine:
 - `owasp-top-10-testing` — systematic OWASP Top 10 assessment with honest per-category coverage
 - `find-security-vulnerabilities-in-code` — white-box review of a repo or working tree
 
-- **Open-source CLI (self-hosted):** requires Docker and a model endpoint. Private inference is the default. Public providers require per-invocation permission. The upstream installer does not install this fork.
+- **Open-source CLI (self-hosted):** requires Docker and a model endpoint. The configured provider may receive sensitive data. The upstream installer does not install this fork.
   - Requires Docker running. Scans take minutes (`quick`) to hours (`deep`) — run in the background.
   - Exit codes (headless): `0` clean, `1` fatal error, `2` vulnerabilities found. A `0` only covers what was analyzed — check `run.json` (`status`, `llm_usage.cost` vs the budget) before calling a run clean.
   - Artifacts in `strix_runs/<run-name>/`: `penetration_test_report.md`, `vulnerabilities/*.md`, `vulnerabilities.json`, `findings.sarif` (SARIF 2.1.0), `run.json`.

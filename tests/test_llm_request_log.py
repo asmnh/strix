@@ -1469,7 +1469,6 @@ def test_failure_text_plain_exception_unchanged() -> None:
     assert request_log.failure_text(RuntimeError("")) == "RuntimeError"
 
 
-@pytest.mark.usefixtures("hosted_inference")
 def test_extra_headers_openai_client_rides_the_observed_shared_client(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1483,7 +1482,6 @@ def test_extra_headers_openai_client_rides_the_observed_shared_client(
     assert request_log.record_http_reply in client._client.event_hooks["response"]
 
 
-@pytest.mark.usefixtures("hosted_inference")
 def test_codex_client_is_observed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(codex, "get_valid_token", lambda: ("access", "acct"))
     client = codex.build_openai_client()
