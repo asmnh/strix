@@ -1,6 +1,6 @@
 # Strix hardening roadmap
 
-**Agreed scope.** The application still follows [upstream 352d8da](https://github.com/usestrix/strix/commit/352d8da049f565b261fb0d9c90e52542358e51be). GitHub Actions has been disabled for this fork. No runtime hardening or isolation verification has shipped. See the [implementation plan](HARDENING-PLAN.md) for work packages, persistence details and checks.
+**Agreed scope.** This fork started at [upstream 352d8da](https://github.com/usestrix/strix/commit/352d8da049f565b261fb0d9c90e52542358e51be). GitHub Actions has been disabled for this fork. The [Phase 1A record](containers/boundary/README.md) covers a disconnected controller and nested daemon. See the [implementation plan](HARDENING-PLAN.md) for remaining work.
 
 ## Objective
 

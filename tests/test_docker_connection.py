@@ -12,7 +12,7 @@ from docker.errors import DockerException
 from requests.exceptions import ConnectionError as RequestsConnectionError
 from urllib3.exceptions import ProtocolError
 
-from strix.runtime import backends, docker_connection
+from strix.runtime import docker_connection
 from strix.runtime.docker_connection import (
     DockerConnectionError,
     DockerEndpoint,
@@ -20,7 +20,10 @@ from strix.runtime.docker_connection import (
 )
 
 
-cli_utils: Any = importlib.import_module("strix.interface.utils")
+@pytest.fixture
+def cli_utils() -> Any:
+    """Keep the endpoint tests independent of the CLI and its optional imports."""
+    return importlib.import_module("strix.interface.utils")
 
 
 def _sdk_error(inner: BaseException) -> DockerException:
@@ -231,7 +234,7 @@ def test_connect_docker_surfaces_the_root_cause(
 
 
 def test_check_docker_connection_prints_endpoint_and_error_then_exits(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], cli_utils: Any
 ) -> None:
     reported: list[tuple[str, type | None]] = []
     monkeypatch.setattr(
@@ -258,7 +261,9 @@ def test_check_docker_connection_prints_endpoint_and_error_then_exits(
     assert "docker info" in out
 
 
-def test_check_docker_connection_returns_the_client(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_check_docker_connection_returns_the_client(
+    monkeypatch: pytest.MonkeyPatch, cli_utils: Any
+) -> None:
     client = object()
     monkeypatch.setattr(docker_connection, "connect_docker", lambda: client)
     assert cli_utils.check_docker_connection() is client
@@ -266,6 +271,7 @@ def test_check_docker_connection_returns_the_client(monkeypatch: pytest.MonkeyPa
 
 @pytest.mark.asyncio
 async def test_sandbox_backend_uses_the_same_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    backends = importlib.import_module("strix.runtime.backends")
     resolved = object()
     monkeypatch.setattr(docker_connection, "connect_docker", lambda: resolved)
     captured: dict[str, Any] = {}

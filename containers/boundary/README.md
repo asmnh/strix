@@ -1,6 +1,6 @@
 # Phase 1A — Dedicated Docker boundary
 
-**Status — configuration reviewed, runtime unverified.** This is a disconnected rehearsal for the [controller and daemon design](../../HARDENING-PLAN.md#1a-controller-and-daemon). The controller's only entry point here is a read-only identity check. It starts no scan, creates no nested container and requests no model credentials. There are no project, home or workstation socket mounts. Source sharing, persistent session data and connected egress belong to later passes.
+**Status — disconnected boundary verified with a minimal controller fixture.** This is a disconnected rehearsal for the [controller and daemon design](../../HARDENING-PLAN.md#1a-controller-and-daemon). The controller's only entry point here is a read-only identity check. It starts no scan, creates no nested container and requests no model credentials. There are no project, home or workstation socket mounts. Source sharing, persistent session data and connected egress belong to later passes.
 
 ## What this arrangement protects
 
@@ -31,16 +31,18 @@ Shared loopback is deliberate. The current [port mapping](../../strix/runtime/do
 3. [Docker selection](../../strix/runtime/docker_connection.py) recognizes `STRIX_DIND_PROJECT` or the dedicated socket address. It requires both, rejects conflicting context or TLS settings and contacts only that Unix endpoint. It reads engine metadata and requires exactly one matching `io.strix.dind.project` label. Both the [CLI](../../strix/interface/utils.py#L1606) and [backend](../../strix/runtime/backends.py#L43) use this connection helper. There is no fallback to another context upon failure.
 4. The check pings the verified service and closes its client. A successful one-shot check does not stop the daemon. After a later rehearsal, verify both services have stopped and account for retained project volumes. Never use global cleanup against the workstation engine.
 
-## Evidence and remaining checks
+## Verification record — Phase 1A
 
-The review host reported OrbStack with a Linux arm64 engine, Docker CLI and engine 29.4.0, and Compose 5.1.2. The Compose model rendered locally using placeholder image references without image resolution. It contains two services, two project volumes, a private socket, no host binds, no published ports and no external network. This verifies the declared layout only.
+The local rehearsal used OrbStack on macOS, Linux arm64, Docker CLI and engine 29.4.0, Compose 5.1.2 and Docker SDK 7.1.0. The Docker and Python base image IDs began with `a6dd5322747a` and `bb1f2fdb1065`. The final local controller image ID began with `81a07f06cf7d`. No images were published.
 
-| Pending check | Expected evidence |
+The test base contained the checkout's Docker connection module and hash-checked wheels selected from the lockfile. It did not include a working Strix application. The same [controller layer](Dockerfile.controller), [preflight](check_boundary.py) and [Compose configuration](compose.yaml) under review were used. BuildKit warned about empty defaults for the two required image arguments. Both were explicitly supplied to avoid an implicit upstream image choice.
+
+| Check | Observed result |
 | --- | --- |
-| [Mock connection cases](../../tests/test_docker_connection.py) | Missing socket, conflicting settings and incorrect, missing or ambiguous labels stop selection. A subsequent connection rechecks the marker. Ordinary contexts still work outside the profile. |
-| Image and service inspection | Compare actual identities, socket mode, group, effective capabilities, mounts, daemon listeners, routes and network namespaces against the table. Check for inherited volume declarations. |
-| Negative controls | With only disposable fixtures, confirm a missing daemon prevents readiness and a wrong project marker fails before any workload or image request. No fallback connection should reach the workstation. |
-| Loopback | Use a harmless fixed response on daemon loopback. Confirm controller access and absence of access from unrelated peers or the Mac. Inspect both IPv4 and IPv6 listeners. No application proxy or real target is required. |
-| Shutdown | Confirm the daemon has stopped and no extra project listeners or workloads remain. Record any retained volumes and clean up only the rehearsal's own resources after review. |
+| [Connection tests](../../tests/test_docker_connection.py) | 24 passed offline, including marker mismatch, missing socket, context conflicts and rechecking the daemon marker. Three CLI and full backend integration cases were excluded from the minimal fixture. Ruff lint and format checks passed for the changed Python files. |
+| Effective roles | The privileged daemon had only the two project volumes, network mode `none` and no published ports. The non-root controller had effective capabilities zero, no new privileges, a read-only root and only the socket volume mounted read-only. The socket was owned by 0:2375 with mode 0660. The engine IDs differed. |
+| Negative controls | Wrong project, wrong socket, absent socket and a stopped daemon with its socket volume still attached each returned status 1. The correct controller returned 0. No TCP daemon listener was observed. |
+| Loopback | The controller and daemon reported the same network namespace. A nested, unprivileged, mount-free HTTP fixture published solely to daemon loopback returned its expected marker to the controller. Mac loopback, an outer peer via the host gateway and a nested peer via its bridge gateway refused the connection. The daemon's OrbStack hostname did not resolve on the Mac. |
+| Shutdown | The nested fixture was removed and the remaining nested inventory and TCP listeners were empty. Project containers and both scratch volumes were removed and their absence checked. |
 
-Live checks require reviewed local images and explicit permission to build or run the privileged rehearsal. The initial local inventory found no standard `docker:*` tags. No runtime check, build, image pull, script or test was run during this pass.
+This evidence covers the disconnected layout and the selected connection code. The credential-bearing controller, real proxy, connected networking and full application were outside the rehearsal. Repeat the checks when image inputs or namespace policy change.

@@ -1,6 +1,6 @@
 # Implementation plan for the hardened fork
 
-**Agreed scope.** The [roadmap](HARDENING.md) records D01–D12. Source links refer to the current tree, based on [upstream 352d8da](https://github.com/usestrix/strix/commit/352d8da049f565b261fb0d9c90e52542358e51be). All runtime checks below are future work.
+**Agreed scope.** The [roadmap](HARDENING.md) records D01–D12. Source links refer to the current tree, based on [upstream 352d8da](https://github.com/usestrix/strix/commit/352d8da049f565b261fb0d9c90e52542358e51be). Checks are planned unless accompanied by a verification record.
 
 ## How to deliver the changes
 
@@ -26,7 +26,7 @@
 
 ### 1A. Controller and daemon
 
-The [disconnected Phase 1A layout](containers/boundary/README.md) records the controller checks, mount inventory and outstanding runtime evidence. It does not launch a scan.
+The [Phase 1A verification record](containers/boundary/README.md) documents the disconnected controller checks, observed mounts and remaining limitations. No scan was launched.
 
 - Prefer a regular controller container and a dedicated DinD service with a private Unix socket shared only with the controller. No workstation socket, host networking, public daemon API, inherited Docker context, broad home share, forwarded credential agent or unrelated devices. Do not pass DinD privileges on to the controller or inner containers.
 - Provide the Docker CLI expected by [preflight](strix/interface/environment.py#L166). Ensure [connection selection](strix/runtime/docker_connection.py#L46) identifies the intended daemon and fails if it is missing. Do not fall back to another daemon.

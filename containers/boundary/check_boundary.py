@@ -7,7 +7,12 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
-from strix.runtime.docker_connection import DIND_HOST, connect_docker, resolve_docker_endpoint
+from strix.runtime.docker_connection import (
+    DIND_HOST,
+    DockerConnectionError,
+    connect_docker,
+    resolve_docker_endpoint,
+)
 
 
 def main() -> None:
@@ -42,4 +47,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (DockerConnectionError, OSError) as exc:
+        raise SystemExit(f"Boundary check failed: {exc}") from None

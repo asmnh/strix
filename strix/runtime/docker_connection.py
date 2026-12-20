@@ -80,20 +80,21 @@ def resolve_docker_endpoint(environ: dict[str, str] | None = None) -> DockerEndp
     return DockerEndpoint(context.Host, source, context.TLSConfig)
 
 
-def _connect_dind(endpoint: DockerEndpoint) -> Any:
+def _check_project(info: object, required_label: str) -> None:
+    labels = info.get("Labels") if isinstance(info, dict) else None
+    if not isinstance(labels, list):
+        raise DockerException("Docker daemon does not identify this DinD project")
+    prefix = f"{DIND_LABEL}="
+    projects = [label for label in labels if isinstance(label, str) and label.startswith(prefix)]
+    if projects != [required_label]:
+        raise DockerException("Docker daemon does not identify this DinD project")
+
+
+def _connect_dind(required_label: str) -> Any:
     """Check the daemon marker before handing the client to preflight or the backend."""
     client = docker.DockerClient(base_url=DIND_HOST, tls=False)
     try:
-        info = client.info()
-        labels = info.get("Labels") if isinstance(info, dict) else None
-        if not isinstance(labels, list):
-            raise DockerException("Docker daemon does not identify this DinD project")
-        prefix = f"{DIND_LABEL}="
-        projects = [
-            label for label in labels if isinstance(label, str) and label.startswith(prefix)
-        ]
-        if projects != [endpoint.required_label]:
-            raise DockerException("Docker daemon does not identify this DinD project")
+        _check_project(client.info(), required_label)
     except Exception:
         client.close()
         raise
@@ -105,7 +106,7 @@ def connect_docker() -> Any:
     endpoint = resolve_docker_endpoint()
     try:
         if endpoint.required_label is not None:
-            return _connect_dind(endpoint)
+            return _connect_dind(endpoint.required_label)
         if endpoint.source == "DOCKER_HOST" or endpoint.host is None:
             return docker.from_env()  # also reads DOCKER_TLS_VERIFY and DOCKER_CERT_PATH
         return docker.DockerClient(base_url=endpoint.host, tls=endpoint.tls or False)

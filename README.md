@@ -17,7 +17,7 @@ The CLI, TUI, browser viewer, proxy, web search, remote Git, MCP and skills stay
 Read the [roadmap](HARDENING.md), [implementation plan](HARDENING-PLAN.md) and [Phase 0 baseline](HARDENING-BASELINE.md) for the decisions, current behavior and remaining checks.
 
 > [!IMPORTANT]
-> **No runtime hardening has shipped on this branch yet.** The upstream instructions below can install upstream software and contact external services.
+> **Hardening is in progress.** [Phase 1A](containers/boundary/README.md) verified the dedicated Docker connection in a disconnected fixture. The full application remains unverified. The upstream instructions below can install upstream software and contact external services.
 
 ---
 
