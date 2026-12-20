@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
+from strix.core.network import viewer_address
 from strix.core.paths import has_run_record, run_record_path
 from strix.interface.viewer import auth
 from strix.interface.viewer.transcript import (
@@ -645,10 +646,11 @@ def serve(
     )
     handler = _make_handler(state)
 
+    address = viewer_address(host, port)
     try:
-        httpd = ThreadingHTTPServer((host, port), handler)
+        httpd = ThreadingHTTPServer(address.bind, handler)
     except OSError:
-        if port == 0:
+        if port == 0 or address.published:
             raise
         logger.info("viewer port %s unavailable, falling back to an ephemeral port", port)
         httpd = ThreadingHTTPServer((host, 0), handler)
@@ -656,12 +658,12 @@ def serve(
     httpd.daemon_threads = True
     bound_port = int(httpd.server_address[1])
     state.cookie_name = f"{SESSION_COOKIE_PREFIX}_{bound_port}"
-    url = f"http://{host}:{bound_port}"
+    url = f"http://{address.operator_host}:{bound_port}"
 
     thread = threading.Thread(target=httpd.serve_forever, name="strix-viewer", daemon=True)
     thread.start()
 
-    if open_browser:
+    if open_browser and not address.published:
         _open_browser(authorized_url(url, state.session_token))
 
     return httpd, url, state.session_token

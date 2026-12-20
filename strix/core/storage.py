@@ -18,6 +18,7 @@ REFERENCES = Path("/work/references")
 def dedicated() -> bool:
     return (
         "STRIX_DIND_PROJECT" in os.environ
+        or "STRIX_NETWORK_POLICY" in os.environ
         or os.environ.get("DOCKER_HOST", "").strip() == "unix:///run/strix-dind/docker.sock"
     )
 

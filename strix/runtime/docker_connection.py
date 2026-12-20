@@ -15,6 +15,7 @@ from docker.errors import DockerException  # type: ignore[import-untyped, unused
 DEFAULT_CONTEXT = "default"
 DIND_HOST = "unix:///run/strix-dind/docker.sock"
 DIND_LABEL = "io.strix.dind.project"
+NETWORK_LABEL = "io.strix.dind.network="
 
 
 @dataclass(frozen=True)
@@ -50,7 +51,7 @@ def resolve_docker_endpoint(environ: dict[str, str] | None = None) -> DockerEndp
     """Require the dedicated socket in DinD mode, otherwise use normal Docker discovery."""
     env = os.environ if environ is None else environ
     host = env.get("DOCKER_HOST", "").strip()
-    if "STRIX_DIND_PROJECT" in env or host == DIND_HOST:
+    if "STRIX_DIND_PROJECT" in env or "STRIX_NETWORK_POLICY" in env or host == DIND_HOST:
         project = env.get("STRIX_DIND_PROJECT", "").strip()
         endpoint = DockerEndpoint(
             DIND_HOST, "dedicated DinD", required_label=f"{DIND_LABEL}={project}"
@@ -58,6 +59,8 @@ def resolve_docker_endpoint(environ: dict[str, str] | None = None) -> DockerEndp
         if not project or host != DIND_HOST:
             error = DockerException("Dedicated Docker requires its project and private Unix socket")
             raise DockerConnectionError(endpoint, error)
+        if env.get("STRIX_NETWORK_POLICY") not in {None, "1"}:
+            raise DockerConnectionError(endpoint, DockerException("Unknown DinD network policy"))
         if any(env.get(k) for k in ("DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH")):
             error = DockerException("Conflicting Docker context or TLS settings in dedicated mode")
             raise DockerConnectionError(endpoint, error)
@@ -88,6 +91,10 @@ def _check_project(info: object, required_label: str) -> None:
     projects = [label for label in labels if isinstance(label, str) and label.startswith(prefix)]
     if projects != [required_label]:
         raise DockerException("Docker daemon does not identify this DinD project")
+    policies = [s for s in labels if isinstance(s, str) and s.startswith(NETWORK_LABEL)]
+    expected = [NETWORK_LABEL + "filtered-v1"] if "STRIX_NETWORK_POLICY" in os.environ else []
+    if policies != expected:
+        raise DockerException("Docker daemon network policy does not match the controller")
 
 
 def _connect_dind(required_label: str) -> Any:

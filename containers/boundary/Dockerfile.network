@@ -1,0 +1,5 @@
+# Use the same reviewed, locally cached DinD base as the controller CLI.
+ARG DIND_IMAGE
+FROM ${DIND_IMAGE}
+COPY network.sh /opt/strix-boundary/network.sh
+ENTRYPOINT ["/bin/sh", "/opt/strix-boundary/network.sh"]

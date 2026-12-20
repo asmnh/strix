@@ -58,6 +58,8 @@ A writable project can be changed or deleted. Ignored files and local configurat
 
 ### 1C. Public internet and internal allowlist
 
+The [Phase 1C verification record](containers/boundary/NETWORK.md) covers the optional connected overlay and the two traffic paths. A peer could reach a viewer fixture through the accepted Mac gateway. Keep viewer authorization enabled. No real application or separate physical LAN client was tested.
+
 - Permit public internet access for search, documentation, Git and other retained workflows. Accept `host.docker.internal` reachability as a deliberate exception. Restrict other internal destinations by service, address and port, with separate controller and sandbox rules where the available infrastructure supports them. Give model credentials only to the controller.
 - Identify an existing enforcement point outside the inner workload's control. Verify coverage of nested traffic, DNS, IPv4, IPv6, redirected requests, local gateways, other containers, VPN routes, link-local and metadata services. Allow only the resolver and internal services explicitly required. A hostname check or a removed gateway alias alone cannot enforce this policy.
 - [OrbStack networking](https://docs.orbstack.dev/docker/network) includes Mac access through `host.docker.internal`, container domains and port forwarding. Verify actual reachability from the Mac, LAN and peer containers. Publish only the operator-facing viewer through an explicitly local endpoint. Preserve session authorization. Avoid changing machine-wide OrbStack settings without separate approval.

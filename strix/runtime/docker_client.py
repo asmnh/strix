@@ -47,6 +47,8 @@ from docker.types import Mount as DockerSDKMount  # type: ignore[import-untyped,
 from docker.utils import parse_repository_tag  # type: ignore[import-untyped, unused-ignore]
 from requests.exceptions import RequestException
 
+from strix.core.network import sandbox_network
+
 
 logger = logging.getLogger(__name__)
 
@@ -55,8 +57,7 @@ _SANDBOX_NETWORK_ENV = "STRIX_DOCKER_SANDBOX_NETWORK"
 
 
 def _sandbox_network() -> str | None:
-    value = os.environ.get(_SANDBOX_NETWORK_ENV, "").strip()
-    return value or None
+    return sandbox_network(os.environ.get(_SANDBOX_NETWORK_ENV, ""))
 
 
 def _apply_sandbox_network(create_kwargs: dict[str, Any]) -> None:
