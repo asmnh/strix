@@ -247,7 +247,8 @@ class ResumePicker:
 
         title = Text()
         title.append(" Resume a run", style="bold")
-        title.append(f"   {len(self.runs)} runs in ./{self.runs_dir}", style="dim")
+        directory = self.runs_dir if self.runs_dir.startswith("/") else f"./{self.runs_dir}"
+        title.append(f"   {len(self.runs)} runs in {directory}", style="dim")
         if self.filter:
             title.append("   search: ", style="dim")
             title.append(self.filter)

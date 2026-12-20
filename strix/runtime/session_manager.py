@@ -18,10 +18,12 @@ from agents.sandbox.entries import BaseEntry, LocalDir
 from agents.sandbox.manifest import Environment, Manifest
 
 from strix.config import load_settings
+from strix.core import storage
 from strix.runtime.backends import backend_supports_bind_mounts, get_backend
 from strix.runtime.caido_bootstrap import bootstrap_caido, start_proxy_fallback
 from strix.runtime.caido_handle import CaidoBootstrapHandle
 from strix.runtime.deferred_session import DeferredSandboxClient, DeferredSandboxSession
+from strix.runtime.mounts import build_bind_mounts as build_bind_mounts  # noqa: PLC0414
 
 
 if TYPE_CHECKING:
@@ -44,8 +46,6 @@ _SESSION_CACHE: dict[str, dict[str, Any]] = {}
 
 # Manifest root inside the container; entry keys hang off this path.
 _WORKSPACE_ROOT = "/workspace"
-
-_PROTECTED_METADATA_NAMES = (".git", ".agents", ".codex")
 
 # Extra files travel as one tar archive: a single upload plus one extraction
 # inside the sandbox, instead of several round trips per file.
@@ -76,22 +76,6 @@ def _proxy_env(caido_url: str, *, enabled: bool) -> dict[str, str]:
         "ALL_PROXY": caido_url,
         "NO_PROXY": "localhost,127.0.0.1",
     }
-
-
-def build_bind_mounts(local_sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    bind_mounts: list[dict[str, Any]] = []
-    for src in local_sources:
-        ws_subdir = src.get("workspace_subdir") or ""
-        host_path = src.get("source_path") or ""
-        if not ws_subdir or not host_path:
-            continue
-        resolved = Path(host_path).expanduser().resolve()
-        target = f"{_WORKSPACE_ROOT}/{ws_subdir}"
-        read_only = bool(src.get("read_only"))
-        bind_mounts.append({"source": str(resolved), "target": target, "read_only": read_only})
-        if src.get("protect_metadata") and not read_only:
-            bind_mounts.extend(_metadata_mounts(resolved, target))
-    return bind_mounts
 
 
 def build_manifest_entries(local_sources: list[dict[str, Any]]) -> dict[str | Path, BaseEntry]:
@@ -239,39 +223,6 @@ async def stage_extra_files(session: BaseSandboxSession, archive: bytes) -> None
         )
 
 
-def _metadata_mounts(tree: Path, target: str) -> list[dict[str, Any]]:
-    mounts: list[dict[str, Any]] = []
-    for name in _PROTECTED_METADATA_NAMES:
-        metadata = tree / name
-        if not metadata.is_dir() and not metadata.is_file():
-            continue
-        if not metadata.resolve().is_relative_to(tree):
-            continue
-        mounts.append({"source": str(metadata), "target": f"{target}/{name}", "read_only": True})
-        gitdir = _gitdir_from_pointer(metadata) if metadata.is_file() else None
-        if gitdir is not None and gitdir.exists() and gitdir.is_relative_to(tree):
-            relative = gitdir.relative_to(tree).as_posix()
-            mounts.append(
-                {"source": str(gitdir), "target": f"{target}/{relative}", "read_only": True}
-            )
-    return mounts
-
-
-def _gitdir_from_pointer(git_file: Path) -> Path | None:
-    try:
-        content = git_file.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    for line in content.splitlines():
-        prefix, _, value = line.partition(":")
-        if prefix.strip() == "gitdir" and value.strip():
-            candidate = Path(value.strip()).expanduser()
-            if not candidate.is_absolute():
-                candidate = git_file.parent / candidate
-            return candidate.resolve()
-    return None
-
-
 async def _resolve_extra_file_archive(
     extra_files: list[dict[str, Any]] | Awaitable[list[dict[str, Any]] | None] | None,
     local_sources: list[dict[str, Any]],
@@ -300,6 +251,13 @@ async def _start_pass_through(session: Any, upstream: str | None) -> None:
         logger.warning("Caido bootstrap failed; sandbox traffic now uses a pass-through proxy")
     else:
         logger.error("Caido bootstrap failed and the pass-through proxy did not start")
+
+
+def _session_backend_name() -> str:
+    backend_name = load_settings().runtime.backend
+    if storage.dedicated() and backend_name != "docker":
+        raise ValueError("The dedicated controller requires the Docker backend")
+    return backend_name
 
 
 async def create_or_reuse(
@@ -343,11 +301,11 @@ async def create_or_reuse(
         logger.info("Reusing existing sandbox session for scan %s", scan_id)
         return cached
 
-    backend_name = load_settings().runtime.backend
+    backend_name = _session_backend_name()
     backend = get_backend(backend_name)
 
     if backend_supports_bind_mounts(backend_name):
-        bind_mounts = build_bind_mounts(local_sources)
+        bind_mounts = build_bind_mounts(local_sources, run_name=scan_id)
         entries: dict[str | Path, BaseEntry] = {}
     else:
         bind_mounts = []

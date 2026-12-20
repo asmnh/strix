@@ -1,5 +1,7 @@
 # Phase 1A — Dedicated Docker boundary
 
+This page covers the base manifest alone. See [Phase 1B storage and verification](STORAGE.md) for the optional overlays that add persistent state and explicit host binds.
+
 **Status — disconnected boundary verified with a minimal controller fixture.** This is a disconnected rehearsal for the [controller and daemon design](../../HARDENING-PLAN.md#1a-controller-and-daemon). The controller's only entry point here is a read-only identity check. It starts no scan, creates no nested container and requests no model credentials. There are no project, home or workstation socket mounts. Source sharing, persistent session data and connected egress belong to later passes.
 
 ## What this arrangement protects
@@ -28,7 +30,7 @@ Shared loopback is deliberate. The current [port mapping](../../strix/runtime/do
 
 1. Compose waits for a successful daemon version response over the intended Unix socket. A missing image or unhealthy daemon should prevent controller startup.
 2. [The controller check](check_boundary.py) requires a non-root identity, the expected CLI, no default socket, zero effective capabilities and the Linux no-new-privileges bit. It checks the socket's type, root ownership, supplementary group and mode before connecting.
-3. [Docker selection](../../strix/runtime/docker_connection.py) recognizes `STRIX_DIND_PROJECT` or the dedicated socket address. It requires both, rejects conflicting context or TLS settings and contacts only that Unix endpoint. It reads engine metadata and requires exactly one matching `io.strix.dind.project` label. Both the [CLI](../../strix/interface/utils.py#L1606) and [backend](../../strix/runtime/backends.py#L43) use this connection helper. There is no fallback to another context upon failure.
+3. [Docker selection](../../strix/runtime/docker_connection.py) recognizes `STRIX_DIND_PROJECT` or the dedicated socket address. It requires both, rejects conflicting context or TLS settings and contacts only that Unix endpoint. It reads engine metadata and requires exactly one matching `io.strix.dind.project` label. Both the [CLI](../../strix/interface/utils.py#L1626) and [backend](../../strix/runtime/backends.py#L43) use this connection helper. There is no fallback to another context upon failure.
 4. The check pings the verified service and closes its client. A successful one-shot check does not stop the daemon. After a later rehearsal, verify both services have stopped and account for retained project volumes. Never use global cleanup against the workstation engine.
 
 ## Verification record — Phase 1A

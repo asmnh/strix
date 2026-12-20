@@ -10,11 +10,11 @@ from typing import TYPE_CHECKING
 from rich.console import Console
 
 from strix.core.paths import (
-    RUNS_DIR_NAME,
+    has_run_record,
     latest_run_dir,
     run_dir_for,
-    run_record_path,
     runs_base_dir,
+    runs_label,
 )
 from strix.interface.viewer.server import authorized_url, bundle_is_built, serve
 from strix.interface.viewer.transcript import read_run_summary
@@ -37,7 +37,7 @@ def run_view(argv: list[str]) -> None:
         "run",
         nargs="?",
         default=None,
-        help=f"Run name under ./{RUNS_DIR_NAME} (defaults to the most recent run).",
+        help=f"Run name under {runs_label()} (defaults to the most recent run).",
     )
     parser.add_argument(
         "--port",
@@ -121,8 +121,11 @@ def _state_label(summary: dict[str, object]) -> str:
 
 def _resolve_run_dir(run: str | None, console: Console) -> Path:
     if run:
-        run_dir = run_dir_for(run)
-        if not run_record_path(run_dir).is_file():
+        try:
+            run_dir = run_dir_for(run)
+        except ValueError:
+            _fail_no_run(console, requested=run)
+        if not has_run_record(run_dir):
             _fail_no_run(console, requested=run)
         return run_dir
 
@@ -136,7 +139,7 @@ def _fail_no_run(console: Console, *, requested: str | None) -> NoReturn:
     base = runs_base_dir()
     available = (
         sorted(
-            (child.name for child in base.iterdir() if run_record_path(child).is_file()),
+            (child.name for child in base.iterdir() if has_run_record(child)),
             reverse=True,
         )
         if base.is_dir()
@@ -144,9 +147,9 @@ def _fail_no_run(console: Console, *, requested: str | None) -> NoReturn:
     )
 
     if requested:
-        console.print(f"[bold red]No run named '{requested}' under ./{RUNS_DIR_NAME}.[/]")
+        console.print(f"[bold red]No run named '{requested}' under {runs_label()}.[/]")
     else:
-        console.print(f"[bold red]No runs found under ./{RUNS_DIR_NAME}.[/]")
+        console.print(f"[bold red]No runs found under {runs_label()}.[/]")
 
     if available:
         console.print("Available runs:")

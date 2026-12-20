@@ -13,7 +13,7 @@
 
 **D05, D06, D11. Small.** Record the fork commit, platform and existing package inputs before changing behavior. Review installation sources and workflow commands as data before adopting any local equivalent. Review and freeze inputs before the first local build. Phase 5 formalizes maintenance.
 
-1. Trace CLI and TUI startup, resume, report opening, cancellation and errors. Start with [main.py](strix/interface/main.py#L398), [TUI startup](strix/interface/tui/runtime.py#L193), [environment setup](strix/interface/environment.py#L166) and [session creation](strix/runtime/session_manager.py#L346).
+1. Trace CLI and TUI startup, resume, report opening, cancellation and errors. Start with [main.py](strix/interface/main.py#L398), [TUI startup](strix/interface/tui/runtime.py#L193), [environment setup](strix/interface/environment.py#L166) and [session creation](strix/runtime/session_manager.py#L263).
 2. Make a compatibility checklist covering local and remote source selection, writable workspace, operator-provided files, interrupted sessions, usage tracking, viewer history and live controls, skill and MCP discovery, search, model routing and proxy availability. Use fixtures with no offensive content.
 3. Classify destinations as removed first-party services, operator-selected inference, feature-driven public traffic, allowed internal services or unexpected background traffic. Include browser assets and third-party helpers. Distinguish runtime downloads initiated by a feature from implicit software updates.
 4. Save the previous application and image identifiers and a private backup of any persistent workspace before migration. Never automatically delete existing auth files, state or volumes.
@@ -38,6 +38,8 @@ The [Phase 1A verification record](containers/boundary/README.md) documents the 
 
 ### 1B. Explicit mounts and durable sessions
 
+The [Phase 1B verification record](containers/boundary/STORAGE.md) covers the optional storage overlays, read-only and writable fixtures, and persistence across container replacement. Full application resume remains unverified.
+
 | Data | Intended access | Lifetime |
 | --- | --- | --- |
 | Chosen project or working directory | Explicit read/write for editing or read-only at operator choice | Operator controlled, with changes visible on the host |
@@ -48,7 +50,7 @@ The [Phase 1A verification record](containers/boundary/README.md) documents the 
 | Logs and reports | Private state, with optional dedicated export or log mount | Retained as requested |
 | DinD image cache and container layers | Nested daemon only | Separate from durable run data |
 
-Review [source selection](strix/interface/utils.py#L1318), [temporary staging](strix/interface/utils.py#L1515), [bind mounts](strix/runtime/session_manager.py#L81) and [run paths](strix/core/paths.py#L13). Keep the launch directory separate from the target or route run storage to a dedicated controller root. Never automatically share the entire launch tree simply because an invocation has no target.
+Review [source selection](strix/interface/utils.py#L1319), [spec staging](strix/interface/utils.py#L1531), [bind mounts](strix/runtime/mounts.py#L15) and [run paths](strix/core/paths.py#L15). Keep the launch directory separate from the target or route run storage to a dedicated controller root. Never automatically share the entire launch tree simply because an invocation has no target.
 
 A writable project can be changed or deleted. Ignored files and local configuration within a selected tree may be readable. No automatic execution, opening, build or application of outputs by the host. On resume, re-resolve paths against current grants, including clones, extra files and working directories. Reject or request a new explicit grant for missing or changed mappings. Retain edits and history even when an input needs remapping.
 
@@ -114,7 +116,7 @@ Keep Caido and [build-time CA generation](containers/Dockerfile#L74) in the loca
 
 Containers from the same image share a key. Treat the image and cached CA layer as sensitive. A rebuild may reuse a cached layer. When rotating the CA, require fresh key generation and verify the fingerprint changed. A local marker documents provenance but proves neither privacy nor uniqueness.
 
-**Check.** Verify the image matches the approved local ID, the sandbox reports the expected certificate fingerprint, the controller retains proxy access and host trust is unchanged. Check that no distribution or cache publication path runs. Review [bootstrap and fallback](strix/runtime/session_manager.py#L284) independently. Avoid breaking the controller path by forcing inner-loopback binding, as explained in the [PR follow-up](https://github.com/usestrix/strix/pull/1154#issuecomment-5394051347).
+**Check.** Verify the image matches the approved local ID, the sandbox reports the expected certificate fingerprint, the controller retains proxy access and host trust is unchanged. Check that no distribution or cache publication path runs. Review [bootstrap and fallback](strix/runtime/session_manager.py#L234) independently. Avoid breaking the controller path by forcing inner-loopback binding, as explained in the [PR follow-up](https://github.com/usestrix/strix/pull/1154#issuecomment-5394051347).
 
 ### 4B. Runaway protection
 

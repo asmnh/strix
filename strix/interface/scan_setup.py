@@ -13,9 +13,11 @@ import asyncio
 import logging
 import unicodedata
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from strix.config import Settings, codex, load_settings
+from strix.core import storage
 from strix.core.paths import run_dir_for
 from strix.interface.utils import (
     assign_workspace_subdirs,
@@ -245,7 +247,7 @@ def _resolve_api_spec(target: str, details: dict[str, Any]) -> None:
             )
             details["target_spec"] = write_fetched_collection(raw, collection_uid)
         else:
-            raw = load_spec(str(details["target_spec"]))
+            raw = load_spec(str(storage.input_file(Path(details["target_spec"]))))
             extra_variables = None
         base_urls = spec_base_urls(raw, extra_variables=extra_variables)
     except SpecParseError as exc:
@@ -266,6 +268,9 @@ def prepare_run(args: argparse.Namespace) -> None:
 
     if args.resume:
         return
+
+    if storage.dedicated() and run_dir_for(args.run_name).exists():
+        raise ValueError(f"Refusing to replace an existing run: {args.run_name}")
 
     for target_info in args.targets_info:
         if target_info["type"] == "repository":
@@ -304,6 +309,9 @@ def attach_workspace_mount(args: argparse.Namespace) -> None:
     mount = getattr(args, "workspace_mount", None)
     if not mount:
         return
+    if storage.dedicated():
+        mount = str(storage.project_dir(Path(mount)))
+        args.workspace_mount = mount
     args.workspace_subdir = derive_local_base_name(mount)
     local_sources = list(getattr(args, "local_sources", None) or [])
     local_sources.append(
@@ -311,6 +319,7 @@ def attach_workspace_mount(args: argparse.Namespace) -> None:
             "source_path": mount,
             "workspace_subdir": args.workspace_subdir,
             "protect_metadata": True,
+            **({"read_only": storage.project_read_only()} if storage.dedicated() else {}),
         }
     )
     args.local_sources = local_sources
@@ -359,4 +368,6 @@ def _persist_run_record(args: argparse.Namespace) -> None:
         "scope_mode": args.scope_mode,
         "diff_base": args.diff_base,
     }
+    if storage.dedicated():
+        run_record["storage_grants"] = storage.grants()
     write_run_record(run_dir, run_record)

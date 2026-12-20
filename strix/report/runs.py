@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from strix.core.paths import run_record_path, runs_base_dir, runtime_state_dir
+from strix.core.paths import has_run_record, run_record_path, runs_base_dir, runtime_state_dir
 
 
 if TYPE_CHECKING:
@@ -35,7 +35,7 @@ def list_run_summaries(*, cwd: Path | None = None) -> list[RunSummary]:
     for child in base.iterdir():
         record_path = run_record_path(child)
         try:
-            if not record_path.is_file():
+            if not has_run_record(child):
                 continue
             modified = record_path.stat().st_mtime
         except OSError:

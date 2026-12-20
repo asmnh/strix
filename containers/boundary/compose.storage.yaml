@@ -1,0 +1,44 @@
+# Overlay for the disconnected boundary. One Compose project per workspace.
+services:
+  storage-init:
+    image: ${STRIX_CONTROLLER_IMAGE:?Select the local boundary controller image}
+    pull_policy: never
+    network_mode: none
+    read_only: true
+    restart: "no"
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      disable: true
+    # Only the two named volume roots. Never recurse into project contents.
+    entrypoint: ["python3", "-I", "-c"]
+    command:
+      - |
+        import os
+        for root in ("/var/lib/strix/state", "/var/lib/strix/staging"):
+            os.chmod(root, 0o700)
+            os.chown(root, 65532, 65532)
+    volumes:
+      - controller-state:/var/lib/strix/state
+      - staging:/var/lib/strix/staging
+
+  daemon:
+    depends_on:
+      storage-init:
+        condition: service_completed_successfully
+    volumes:
+      - staging:/var/lib/strix/staging
+
+  controller:
+    working_dir: /var/lib/strix/state
+    environment:
+      HOME: /var/lib/strix/state
+    volumes:
+      - controller-state:/var/lib/strix/state
+      - staging:/var/lib/strix/staging
+
+volumes:
+  controller-state: {}
+  staging: {}

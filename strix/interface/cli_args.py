@@ -10,7 +10,8 @@ from typing import cast
 
 from strix.config import apply_config_override
 from strix.config.settings import DEFAULT_MAX_TURNS
-from strix.core.paths import RUNS_DIR_NAME, run_dir_for, runtime_state_dir
+from strix.core import storage
+from strix.core.paths import run_dir_for, runs_label, runtime_state_dir
 from strix.interface.scan_setup import attach_workspace_mount, build_targets_info
 from strix.interface.update_check import self_update
 from strix.interface.utils import (
@@ -139,7 +140,7 @@ Strix Cloud:
         help="Target to test: URL, repository, local directory path, domain name, IP address, "
         "an API spec file (OpenAPI/Swagger .json/.yaml or a Postman collection export), or a "
         "Postman collection by id (postman://<collection-uuid>[?env=<environment-uuid>], needs "
-        "POSTMAN_API_KEY). Local directories are mounted into the sandbox writable. "
+        "POSTMAN_API_KEY). Local directories follow the configured mount permissions. "
         "Can be specified multiple times for multi-target scans. "
         "Fresh runs require --target or --target-list.",
     )
@@ -327,7 +328,7 @@ Strix Cloud:
         const="",
         metavar="RUN_NAME",
         help=(
-            "Resume a prior scan by its run name (the dir under ./strix_runs/). "
+            "Resume a prior scan by its run name in the runs directory. "
             "Picks up the root + every non-terminal subagent's full LLM history "
             "and agent topology. Skips fresh run-name generation. Without a "
             "name, opens a picker of the prior runs."
@@ -393,7 +394,7 @@ Strix Cloud:
     if args.instruction_file:
         instruction_path = Path(args.instruction_file)
         try:
-            with instruction_path.open(encoding="utf-8") as f:
+            with storage.input_file(instruction_path).open(encoding="utf-8") as f:
                 args.instruction = f.read().strip()
                 if not args.instruction:
                     parser.error(f"Instruction file '{instruction_path}' is empty")
@@ -427,7 +428,7 @@ Strix Cloud:
             if args.non_interactive:
                 parser.error(resume_run_list_message("--resume needs a run name in headless mode."))
             if not list_run_summaries():
-                parser.error(f"--resume: no runs in ./{RUNS_DIR_NAME} to resume")
+                parser.error(f"--resume: no runs in {runs_label()} to resume")
             return args
         try:
             load_resume_state(args)
@@ -469,10 +470,10 @@ def resume_run_list_message(lead: str) -> str:
     """``lead`` followed by the runs that ``--resume <name>`` would accept."""
     runs = list_run_summaries()
     if not runs:
-        return f"{lead} There are no runs in ./{RUNS_DIR_NAME}."
+        return f"{lead} There are no runs in {runs_label()}."
     name_width = max(len(run.run_name) for run in runs)
     status_width = max(len(run.status) for run in runs)
-    lines = [f"{lead} Runs in ./{RUNS_DIR_NAME}:"]
+    lines = [f"{lead} Runs in {runs_label()}:"]
     lines.extend(
         f"  {run.run_name:<{name_width}}  {run.status:<{status_width}}  "
         f"{run.started_at[:19]:<19}  {run.target}".rstrip()
@@ -499,7 +500,10 @@ def load_resume_state(args: argparse.Namespace) -> None:
     """
     from strix.report.writer import read_run_record
 
-    run_dir = run_dir_for(args.resume)
+    try:
+        run_dir = run_dir_for(args.resume)
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise ResumeError(f"--resume {args.resume}: {exc}") from exc
     state_path = run_dir / "run.json"
     if not state_path.exists():
         raise ResumeError(
@@ -510,6 +514,15 @@ def load_resume_state(args: argparse.Namespace) -> None:
         state = read_run_record(run_dir)
     except (RuntimeError, TypeError) as exc:
         raise ResumeError(f"--resume {args.resume}: run.json unreadable: {exc}") from exc
+
+    staged_sources = []
+    if storage.dedicated():
+        try:
+            staged_sources = storage.check_resume(
+                state, args.resume, restore_files=not bool(getattr(args, "workspace_files", None))
+            )
+        except (AttributeError, KeyError, TypeError, ValueError, OSError, RuntimeError) as exc:
+            raise ResumeError(f"--resume {args.resume}: invalid storage grant: {exc}") from exc
 
     args.targets_info = state.get("targets_info") or []
     # A target-less run has no targets_info at all. It is driven by its
@@ -549,15 +562,14 @@ def load_resume_state(args: argparse.Namespace) -> None:
     if not getattr(args, "user_instruction", None):
         args.user_instruction = state.get("user_instruction") or None
     args.local_sources = collect_local_sources(args.targets_info)
-    # Remount the workspace the run was started with. The user already confirmed
-    # this directory, so the target mount guard does not apply to it; it only has
-    # to still be there.
+    args.local_sources.extend(staged_sources)
+    # The dedicated controller has already checked the current workspace grant.
     args.workspace_mount = workspace_mount
 
     # Replace the workspace files the run started with, unless this resume names
     # its own. The persisted record is revalidated like a fresh flag, so an
-    # edited run.json cannot widen what a resume places. A file deleted between
-    # runs is dropped rather than fatal: it is context for the agent, not scope.
+    # edited run.json cannot widen what a resume places. Only native mode
+    # silently drops deleted files.
     if not getattr(args, "workspace_files", None):
         restored = [
             f"{source_path}:{workspace_path}"

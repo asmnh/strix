@@ -19,6 +19,7 @@ from strix.config.models import (
     request_timeout_extra_args,
     routes_through_litellm,
 )
+from strix.core import storage
 from strix.core.sessions import scrub_images_from_items
 
 
@@ -104,6 +105,15 @@ def _render_workspace_files(scan_config: dict[str, Any]) -> list[str]:
     ]
 
 
+def _mount_description(read_only: bool = False) -> str:
+    if read_only or (storage.dedicated() and storage.project_read_only()):
+        return "this is the user's real directory, mounted read-only"
+    return (
+        "this is the user's real directory, mounted live and writable — "
+        ".git/.agents/.codex are read-only"
+    )
+
+
 def build_root_task(scan_config: dict[str, Any]) -> str:
     targets = scan_config.get("targets", []) or []
     diff_scope = scan_config.get("diff_scope") or {}
@@ -133,8 +143,7 @@ def build_root_task(scan_config: dict[str, Any]) -> str:
             path = details.get("target_path", "unknown")
             sections["Local Codebases"].append(
                 f"- {path} (available at: {workspace_path}; "
-                "this is the user's real directory, mounted live and writable — "
-                ".git/.agents/.codex are read-only)"
+                f"{_mount_description(bool(details.get('read_only')))})"
             )
         elif ttype == "web_application":
             sections["URLs"].append(f"- {details.get('target_url', '')}")
@@ -156,9 +165,7 @@ def build_root_task(scan_config: dict[str, Any]) -> str:
         workspace_path = f"/workspace/{subdir}" if subdir else "/workspace"
         parts.append("\n\nWorking Directory:")
         parts.append(
-            f"- {workspace_mount} (available at: {workspace_path}; "
-            "this is the user's real directory, mounted live and writable — "
-            ".git/.agents/.codex are read-only)"
+            f"- {workspace_mount} (available at: {workspace_path}; {_mount_description()})"
         )
         parts.append(
             "- No scan target was set. This directory is where you work, not a "

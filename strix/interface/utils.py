@@ -19,6 +19,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from strix.config import load_settings
+from strix.core import storage
 from strix.interface.terminal_text import sanitize_terminal_text
 from strix.telemetry import report_error
 from strix.utils.api_spec import detect_spec_format
@@ -1191,7 +1192,7 @@ def infer_target_type(target: str) -> tuple[str, dict[str, str]]:  # noqa: PLR09
             if path.is_dir():
                 check_mountable_dir(path)
                 return "local_code", {"target_path": str(path.resolve())}
-            spec_format = detect_spec_format(path)
+            spec_format = detect_spec_format(storage.input_file(path))
             if spec_format is not None:
                 return "api_spec", {
                     "target_spec": str(path.resolve()),
@@ -1236,7 +1237,7 @@ def read_target_list_file(path_str: str) -> list[str]:
     if not path_str or not path_str.strip():
         raise ValueError("--target-list path must not be empty.")
 
-    path = Path(path_str).expanduser()
+    path = storage.input_file(Path(path_str).expanduser())
     if not path.is_file():
         raise ValueError(f"Target list file '{path_str}' is not an existing file.")
 
@@ -1323,12 +1324,16 @@ def collect_local_sources(targets_info: list[dict[str, Any]]) -> list[dict[str, 
         workspace_subdir = details.get("workspace_subdir")
 
         if target_info["type"] == "local_code" and "target_path" in details:
+            read_only = bool(details.get("read_only"))
+            if storage.dedicated():
+                storage.project_dir(Path(details["target_path"]))
+                read_only = read_only or storage.project_read_only()
             local_sources.append(
                 {
                     "source_path": details["target_path"],
                     "workspace_subdir": workspace_subdir,
                     "protect_metadata": True,
-                    "read_only": bool(details.get("read_only")),
+                    "read_only": read_only,
                 }
             )
 
@@ -1409,7 +1414,7 @@ def _is_within(path: Path, ancestor: Path) -> bool:
 
 
 def check_mountable_dir(path: Path) -> None:
-    resolved = path.resolve()
+    resolved = storage.project_dir(path) if storage.dedicated() else path.resolve()
     if not resolved.is_dir():
         raise ValueError(f"'{path}' is not an existing directory.")
 
@@ -1512,7 +1517,11 @@ def write_fetched_collection(collection: dict[str, Any], collection_uid: str) ->
     Returns the file path, so a ``postman://`` target continues as an ordinary
     spec file from here on and the API key never leaves the host.
     """
-    staging = Path(tempfile.gettempdir()) / "strix_api_specs" / "fetched"
+    # Fetched inputs are private and transient until staged for a particular run.
+    if storage.dedicated():
+        staging = Path(tempfile.mkdtemp(prefix="strix-collection-"))
+    else:
+        staging = storage.staging_dir("strix_api_specs", "fetched")
     staging.mkdir(parents=True, exist_ok=True)
     path = staging / f"{sanitize_name(collection_uid)}.postman_collection.json"
     path.write_text(json.dumps(collection, indent=2), encoding="utf-8")
@@ -1531,13 +1540,17 @@ def stage_api_specs(targets_info: list[dict[str, Any]], run_name: str) -> list[d
     if not specs:
         return []
 
-    staging = Path(tempfile.gettempdir()) / "strix_api_specs" / run_name
-    staging.mkdir(parents=True, exist_ok=True)
+    staging = storage.staging_dir("strix_api_specs", run_name)
+    if storage.dedicated() and staging.exists():
+        raise ValueError(f"Refusing to overwrite staged specifications: {staging}")
+    staging.mkdir(parents=True, exist_ok=not storage.dedicated())
 
     used: set[str] = set()
     for target in specs:
         details = target["details"]
         source = Path(str(details["target_spec"]))
+        if details.get("source") != "postman_api":
+            source = storage.input_file(source)
         name = source.name
         stem, suffix = source.stem, source.suffix
         count = 1
@@ -1548,6 +1561,8 @@ def stage_api_specs(targets_info: list[dict[str, Any]], run_name: str) -> list[d
         shutil.copy2(source, staging / name)
         details["workspace_path"] = f"/workspace/{API_SPEC_WORKSPACE_SUBDIR}/{name}"
 
+    if storage.dedicated():
+        return [storage.spec_source(staging)]
     return [
         {
             "source_path": str(staging),
@@ -1564,7 +1579,7 @@ def clone_repository(repo_url: str, run_name: str, dest_name: str | None = None)
     if git_executable is None:
         raise FileNotFoundError("Git executable not found in PATH")
 
-    temp_dir = Path(tempfile.gettempdir()) / "strix_repos" / run_name
+    temp_dir = storage.staging_dir("strix_repos", run_name)
     temp_dir.mkdir(parents=True, exist_ok=True)
 
     if dest_name:
@@ -1572,9 +1587,14 @@ def clone_repository(repo_url: str, run_name: str, dest_name: str | None = None)
     else:
         repo_name = Path(repo_url).stem if repo_url.endswith(".git") else Path(repo_url).name
 
+    if storage.dedicated():
+        storage.component(repo_name)
     clone_path = temp_dir / repo_name
 
-    if clone_path.exists():
+    if storage.dedicated():
+        if clone_path.exists() or clone_path.is_symlink():
+            raise ValueError(f"Refusing to replace an existing clone: {clone_path}")
+    elif clone_path.exists():
         shutil.rmtree(clone_path)
 
     try:
@@ -1764,7 +1784,7 @@ def resolve_workspace_files(specs: list[str] | None) -> list[dict[str, str]]:
     for spec in specs or []:
         raw, sep, dest = spec.rpartition(":")
         source_text = raw if sep and dest.strip() else spec
-        source = Path(source_text.strip()).expanduser()
+        source = storage.input_file(Path(source_text.strip()).expanduser())
         if not source.is_file():
             raise ValueError(f"'{source}' is not an existing file")
         try:
@@ -1792,7 +1812,7 @@ def read_workspace_files(workspace_files: list[dict[str, str]] | None) -> list[d
     """Read resolved workspace files into engine ``extra_files`` entries."""
     entries: list[dict[str, Any]] = []
     for workspace_file in workspace_files or []:
-        source = Path(workspace_file["source_path"])
+        source = storage.input_file(Path(workspace_file["source_path"]))
         entries.append(
             {
                 "workspace_path": workspace_file["workspace_path"],
