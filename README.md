@@ -1,3 +1,7 @@
+> [!IMPORTANT]
+> **This fork is in the planning stage.** Read the [hardening roadmap](HARDENING.md) and [phased implementation plan](HARDENING-PLAN.md).
+> No hardening changes have shipped. The upstream instructions below can install upstream software and contact external services.
+
 <p align="center">
   <a href="https://strix.ai/">
     <img src="https://github.com/usestrix/.github/raw/main/imgs/cover.png" alt="Strix Banner" width="100%">
