@@ -26,6 +26,8 @@
 
 ### 1A. Controller and daemon
 
+The [disconnected Phase 1A layout](containers/boundary/README.md) records the controller checks, mount inventory and outstanding runtime evidence. It does not launch a scan.
+
 - Prefer a regular controller container and a dedicated DinD service with a private Unix socket shared only with the controller. No workstation socket, host networking, public daemon API, inherited Docker context, broad home share, forwarded credential agent or unrelated devices. Do not pass DinD privileges on to the controller or inner containers.
 - Provide the Docker CLI expected by [preflight](strix/interface/environment.py#L166). Ensure [connection selection](strix/runtime/docker_connection.py#L46) identifies the intended daemon and fails if it is missing. Do not fall back to another daemon.
 - Docker resolves [bind sources on the daemon host](https://docs.docker.com/engine/storage/bind-mounts/). Give both services the same absolute paths only for data that must be mounted into the inner sandbox. Keep controller secrets and state outside those shared trees.

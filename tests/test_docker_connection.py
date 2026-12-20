@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import Mock
 
 import pytest
 from docker.errors import DockerException
@@ -36,6 +37,94 @@ def test_docker_host_wins_over_context(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(docker_connection, "get_current_context_name", lambda: "desktop-linux")
     endpoint = resolve_docker_endpoint({"DOCKER_HOST": "tcp://10.0.0.5:2375"})
     assert endpoint == DockerEndpoint("tcp://10.0.0.5:2375", "DOCKER_HOST")
+
+
+@pytest.fixture
+def dedicated_docker(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Keep these checks independent of a developer's real Docker setup."""
+    for key in ("DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("STRIX_DIND_PROJECT", "fixture")
+    monkeypatch.setenv("DOCKER_HOST", "unix:///run/strix-dind/docker.sock")
+    forbidden = Mock(side_effect=AssertionError("unexpected Docker discovery"))
+    monkeypatch.setattr(docker_connection, "get_current_context_name", forbidden)
+    monkeypatch.setattr(docker_connection.docker, "from_env", forbidden)
+    factory = Mock()
+    monkeypatch.setattr(docker_connection.docker, "DockerClient", factory)
+    return factory
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("DOCKER_HOST", None),
+        ("DOCKER_HOST", "unix:///var/run/docker.sock"),
+        ("DOCKER_HOST", "tcp://localhost:2375"),
+        ("STRIX_DIND_PROJECT", None),
+        ("STRIX_DIND_PROJECT", " "),
+        ("DOCKER_CONTEXT", "desktop-linux"),
+        ("DOCKER_TLS_VERIFY", "1"),
+        ("DOCKER_CERT_PATH", "/other"),
+    ],
+)
+def test_dind_rejects_conflicting_settings_before_connecting(
+    dedicated_docker: Mock, monkeypatch: pytest.MonkeyPatch, key: str, value: str | None
+) -> None:
+    if value is None:
+        monkeypatch.delenv(key)
+    else:
+        monkeypatch.setenv(key, value)
+    with pytest.raises(DockerConnectionError, match="dedicated DinD"):
+        docker_connection.connect_docker()
+    dedicated_docker.assert_not_called()
+
+
+def test_dind_checks_project_on_each_connection(dedicated_docker: Mock) -> None:
+    client = dedicated_docker.return_value
+    client.info.side_effect = [
+        {"Labels": ["io.strix.dind.project=fixture"]},
+        {"Labels": ["io.strix.dind.project=other"]},
+    ]
+    assert docker_connection.connect_docker() is client
+    dedicated_docker.assert_called_once_with(
+        base_url="unix:///run/strix-dind/docker.sock", tls=False
+    )
+    client.close.assert_not_called()
+    with pytest.raises(DockerConnectionError, match="does not identify"):
+        docker_connection.connect_docker()
+    client.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    "info",
+    [
+        {},
+        {"Labels": None},
+        {"Labels": "io.strix.dind.project=fixture"},
+        {"Labels": ["io.strix.dind.project=fixture", "io.strix.dind.project=other"]},
+    ],
+)
+def test_dind_rejects_missing_or_malformed_labels(dedicated_docker: Mock, info: object) -> None:
+    client = dedicated_docker.return_value
+    client.info.return_value = info
+    with pytest.raises(DockerConnectionError, match="does not identify"):
+        docker_connection.connect_docker()
+    client.close.assert_called_once_with()
+
+
+def test_dind_missing_socket_never_falls_back(dedicated_docker: Mock) -> None:
+    dedicated_docker.side_effect = _sdk_error(FileNotFoundError("missing private socket"))
+    with pytest.raises(DockerConnectionError, match="missing private socket"):
+        docker_connection.connect_docker()
+    dedicated_docker.assert_called_once()
+
+
+def test_dind_lost_socket_closes_client(dedicated_docker: Mock) -> None:
+    client = dedicated_docker.return_value
+    client.info.side_effect = RequestsConnectionError("private socket disappeared")
+    with pytest.raises(DockerConnectionError, match="private socket disappeared"):
+        docker_connection.connect_docker()
+    client.close.assert_called_once_with()
 
 
 def test_current_context_is_used_like_the_cli(monkeypatch: pytest.MonkeyPatch) -> None:

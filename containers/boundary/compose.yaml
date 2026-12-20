@@ -1,0 +1,60 @@
+# Phase 1A is a disconnected daemon identity check. No application, project
+# data, credentials, forwarded ports or image builds belong in this file.
+name: strix-boundary
+services:
+  daemon:
+    image: ${STRIX_DIND_IMAGE:?Select a reviewed local Docker 29 DinD image}
+    pull_policy: never
+    privileged: true
+    network_mode: none
+    restart: "no"
+    # Bypass the stock wrapper, which also configures a TCP listener.
+    entrypoint: ["/usr/local/bin/dockerd"]
+    command:
+      - --host=unix:///run/strix-dind/docker.sock
+      - --group=docker
+      - --label=io.strix.dind.project=${COMPOSE_PROJECT_NAME}
+    volumes:
+      - daemon-socket:/run/strix-dind
+      - daemon-data:/var/lib/docker
+    healthcheck:
+      test: ["CMD", "docker", "--host=unix:///run/strix-dind/docker.sock", "version", "--format", "{{.Server.Version}}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  controller:
+    image: ${STRIX_CONTROLLER_IMAGE:?Select the local image from Dockerfile.controller}
+    pull_policy: never
+    depends_on:
+      daemon:
+        condition: service_healthy
+    # Share only the dedicated daemon's network namespace. A port on its
+    # loopback is visible to the controller without publishing to OrbStack.
+    network_mode: service:daemon
+    user: "65532:65532"
+    group_add: ["2375"] # docker group in the Docker 29 DinD image
+    read_only: true
+    healthcheck:
+      disable: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+    environment:
+      STRIX_DIND_PROJECT: ${COMPOSE_PROJECT_NAME}
+      DOCKER_HOST: unix:///run/strix-dind/docker.sock
+      DOCKER_CONTEXT: ""
+      DOCKER_TLS_VERIFY: ""
+      DOCKER_CERT_PATH: ""
+      DOCKER_CONFIG: /tmp/docker-config
+      HOME: /tmp
+    tmpfs:
+      - /tmp:mode=1777,nosuid,nodev,size=16m
+    volumes:
+      - daemon-socket:/run/strix-dind:ro
+    entrypoint: ["python3", "-I", "/opt/strix-boundary/check_boundary.py"]
+    command: []
+
+volumes:
+  daemon-socket: {}
+  daemon-data: {}

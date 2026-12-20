@@ -13,6 +13,8 @@ from docker.errors import DockerException  # type: ignore[import-untyped, unused
 
 
 DEFAULT_CONTEXT = "default"
+DIND_HOST = "unix:///run/strix-dind/docker.sock"
+DIND_LABEL = "io.strix.dind.project"
 
 
 @dataclass(frozen=True)
@@ -22,6 +24,7 @@ class DockerEndpoint:
     host: str | None
     source: str
     tls: Any = None
+    required_label: str | None = None
 
     @property
     def label(self) -> str:
@@ -44,9 +47,21 @@ class DockerConnectionError(RuntimeError):
 
 
 def resolve_docker_endpoint(environ: dict[str, str] | None = None) -> DockerEndpoint:
-    """``DOCKER_HOST``, else the current docker context, else the SDK default."""
+    """Require the dedicated socket in DinD mode, otherwise use normal Docker discovery."""
     env = os.environ if environ is None else environ
     host = env.get("DOCKER_HOST", "").strip()
+    if "STRIX_DIND_PROJECT" in env or host == DIND_HOST:
+        project = env.get("STRIX_DIND_PROJECT", "").strip()
+        endpoint = DockerEndpoint(
+            DIND_HOST, "dedicated DinD", required_label=f"{DIND_LABEL}={project}"
+        )
+        if not project or host != DIND_HOST:
+            error = DockerException("Dedicated Docker requires its project and private Unix socket")
+            raise DockerConnectionError(endpoint, error)
+        if any(env.get(k) for k in ("DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH")):
+            error = DockerException("Conflicting Docker context or TLS settings in dedicated mode")
+            raise DockerConnectionError(endpoint, error)
+        return endpoint
     if host:
         return DockerEndpoint(host, "DOCKER_HOST")
 
@@ -65,14 +80,36 @@ def resolve_docker_endpoint(environ: dict[str, str] | None = None) -> DockerEndp
     return DockerEndpoint(context.Host, source, context.TLSConfig)
 
 
+def _connect_dind(endpoint: DockerEndpoint) -> Any:
+    """Check the daemon marker before handing the client to preflight or the backend."""
+    client = docker.DockerClient(base_url=DIND_HOST, tls=False)
+    try:
+        info = client.info()
+        labels = info.get("Labels") if isinstance(info, dict) else None
+        if not isinstance(labels, list):
+            raise DockerException("Docker daemon does not identify this DinD project")
+        prefix = f"{DIND_LABEL}="
+        projects = [
+            label for label in labels if isinstance(label, str) and label.startswith(prefix)
+        ]
+        if projects != [endpoint.required_label]:
+            raise DockerException("Docker daemon does not identify this DinD project")
+    except Exception:
+        client.close()
+        raise
+    return client
+
+
 def connect_docker() -> Any:
     """Return a ``docker.DockerClient`` for the resolved endpoint or raise DockerConnectionError."""
     endpoint = resolve_docker_endpoint()
     try:
+        if endpoint.required_label is not None:
+            return _connect_dind(endpoint)
         if endpoint.source == "DOCKER_HOST" or endpoint.host is None:
             return docker.from_env()  # also reads DOCKER_TLS_VERIFY and DOCKER_CERT_PATH
         return docker.DockerClient(base_url=endpoint.host, tls=endpoint.tls or False)
-    except DockerException as exc:
+    except (DockerException, OSError) as exc:
         raise DockerConnectionError(endpoint, exc) from exc
 
 

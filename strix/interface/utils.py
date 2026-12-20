@@ -1616,11 +1616,18 @@ def check_docker_connection() -> Any:
         error_text.append("\n\n", style="white")
         error_text.append(f"Cannot connect to Docker at {exc.endpoint.label}.\n", style="white")
         error_text.append(f"{exc.detail}\n\n", style="dim red")
-        error_text.append(
-            "Make sure Docker is running. If `docker info` works in this shell, strix uses "
-            "the same daemon. Otherwise set DOCKER_HOST.\n",
-            style="white",
-        )
+        if exc.endpoint.required_label is not None:
+            error_text.append(
+                "Check the dedicated daemon, shared socket and project label. "
+                "Strix will not try another Docker context.\n",
+                style="white",
+            )
+        else:
+            error_text.append(
+                "Make sure Docker is running. If `docker info` works in this shell, strix uses "
+                "the same daemon. Otherwise set DOCKER_HOST.\n",
+                style="white",
+            )
 
         panel = Panel(
             error_text,

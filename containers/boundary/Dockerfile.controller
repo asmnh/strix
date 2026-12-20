@@ -1,0 +1,10 @@
+# Local inputs only. The base must already contain the reviewed controller
+# package and Docker SDK. This layer performs no dependency installation.
+ARG DIND_IMAGE
+ARG CONTROLLER_BASE
+FROM ${DIND_IMAGE} AS tools
+FROM ${CONTROLLER_BASE}
+COPY --from=tools /usr/local/bin/docker /usr/local/bin/docker
+COPY check_boundary.py /opt/strix-boundary/check_boundary.py
+USER 65532:65532
+ENTRYPOINT ["python3", "-I", "/opt/strix-boundary/check_boundary.py"]
