@@ -54,6 +54,7 @@ def test_authorize_url_carries_pkce_and_client() -> None:
     assert "state=st8" in url
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_post_form_returns_parsed_body() -> None:
     resp = mock.MagicMock()
     resp.status_code = 200
@@ -162,6 +163,7 @@ def test_read_record_rejects_incomplete_records() -> None:
     assert codex.is_authenticated() is False
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_get_valid_token_returns_stored_when_fresh(monkeypatch: pytest.MonkeyPatch) -> None:
     def _boom(_payload: dict[str, str]) -> dict[str, Any]:
         msg = "should not refresh a fresh token"
@@ -181,6 +183,7 @@ def test_get_valid_token_returns_stored_when_fresh(monkeypatch: pytest.MonkeyPat
     assert codex.get_valid_token() == ("access-fresh", "acct-42")
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_get_valid_token_refreshes_and_persists_rotation(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = {"n": 0}
 
@@ -210,6 +213,7 @@ def test_get_valid_token_refreshes_and_persists_rotation(monkeypatch: pytest.Mon
     assert record["refresh"] == "r2"
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_get_valid_token_uses_token_rotated_by_another_process(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -264,6 +268,7 @@ def _expired_record(refresh: str, access: str) -> dict[str, Any]:
     }
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_get_valid_token_recovers_when_refresh_loses_race(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -289,6 +294,7 @@ def test_get_valid_token_recovers_when_refresh_loses_race(
     assert codex.get_valid_token() == ("fresh-from-peer", "acct-42")
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_get_valid_token_reraises_refresh_error_without_rotation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -303,6 +309,7 @@ def test_get_valid_token_reraises_refresh_error_without_rotation(
         codex.get_valid_token()
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_get_valid_token_raises_when_not_signed_in() -> None:
     with pytest.raises(codex.CodexAuthError) as exc:
         codex.get_valid_token()

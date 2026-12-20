@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import cast
 
-from strix.config import apply_config_override
+from strix.config import apply_config_override, inference
 from strix.config.settings import DEFAULT_MAX_TURNS
 from strix.core.paths import RUNS_DIR_NAME, run_dir_for, runtime_state_dir
 from strix.interface.scan_setup import attach_workspace_mount, build_targets_info
@@ -52,6 +52,7 @@ def _positive_int(value: str) -> int:
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         description="Strix Multi-Agent Cybersecurity Penetration Testing Tool",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
@@ -100,6 +101,7 @@ Examples:
         """,
     )
 
+    inference.add_mode_flag(parser)
     parser.add_argument(
         "-v",
         "--version",

@@ -44,6 +44,7 @@ def test_extra_headers_parsed_from_json_env(monkeypatch: pytest.MonkeyPatch) -> 
     assert settings.llm.extra_headers == {"X-A": "1", "X-B": "2"}
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_extra_headers_merged_into_litellm_headers(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STRIX_LLM", "litellm/openai/some-model")
     monkeypatch.setenv("LLM_API_BASE", "https://gateway.example/v1")
@@ -59,6 +60,7 @@ def test_extra_headers_merged_into_litellm_headers(monkeypatch: pytest.MonkeyPat
     assert current["X-Tenant"] == "acme"
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_extra_headers_applied_to_native_openai_client(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STRIX_LLM", "openai/some-model")
     monkeypatch.setenv("LLM_API_BASE", "https://gateway.example/v1")
@@ -73,6 +75,7 @@ def test_extra_headers_applied_to_native_openai_client(monkeypatch: pytest.Monke
     assert str(client.base_url).rstrip("/") == "https://gateway.example/v1"
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_extra_headers_applied_to_native_openai_without_custom_base(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -87,6 +90,7 @@ def test_extra_headers_applied_to_native_openai_without_custom_base(
     assert client.default_headers.get("X-Feature-Key") == "svc"
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_no_extra_headers_leaves_litellm_headers_untouched(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STRIX_LLM", "openai/some-model")
     monkeypatch.setenv("LLM_API_BASE", "https://gateway.example/v1")

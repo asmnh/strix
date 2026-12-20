@@ -11,6 +11,12 @@ strix (--target <target> | --target-list <path>) [options]
 
 ## Options
 
+<ParamField path="--inference-mode" type="private | hosted">
+  Private inference is the default for every invocation, including resume.
+  Public providers require explicit hosted permission. The same option applies to provider
+  sign-in after `auth login`. Web search and MCP remain independent.
+</ParamField>
+
 <ParamField path="--target, -t" type="string">
   Target to test. Accepts URLs, repositories, local directories, domains, IP addresses, API spec files (OpenAPI/Swagger `.json`/`.yaml`, a Postman collection export), or a live Postman collection by id (`postman://<collection-uuid>`). Can be specified multiple times. Fresh runs require at least one target source: `--target` or `--target-list`.
 
