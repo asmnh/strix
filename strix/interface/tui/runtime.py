@@ -222,6 +222,10 @@ class GoTuiRuntime:
         if self.scan_task is None:
             self.scan_task = asyncio.create_task(self._run_scan())
 
+    def capture_status(self, phase: str) -> None:
+        if phase.startswith("Warning:"):
+            self.controller.add_message(phase, level="warning")
+
     async def _run_scan(self) -> None:
         image = str(load_settings().runtime.image or "strix-sandbox:latest")
         try:
@@ -237,6 +241,7 @@ class GoTuiRuntime:
                 max_budget_usd=self.args.max_budget_usd,
                 event_sink=self.capture_event,
                 mcp_status_sink=self.capture_mcp_status,
+                status_sink=self.capture_status,
                 approval_event_sink=self.capture_approval,
             )
             await self._sync_agent_state()

@@ -46,7 +46,7 @@ from docker.types import Mount as DockerSDKMount  # type: ignore[import-untyped,
 from requests.exceptions import RequestException
 
 from strix.core.network import sandbox_network
-from strix.runtime.local_image import local_image_id
+from strix.runtime.local_image import local_image_id, verify_sandbox_ca
 
 
 logger = logging.getLogger(__name__)
@@ -91,6 +91,17 @@ def _apply_sandbox_devices(create_kwargs: dict[str, Any]) -> None:
         if spec not in existing and path not in existing:
             existing.append(spec)
     create_kwargs["devices"] = existing
+
+
+def _verify_or_discard(container: Any, image: str) -> None:
+    try:
+        verify_sandbox_ca(container, image)
+    except Exception:
+        try:
+            container.remove(v=True)
+        except Exception:
+            logger.exception("Could not remove rejected sandbox %s", container.id)
+        raise
 
 
 def _apply_resource_limits(create_kwargs: dict[str, Any]) -> None:
@@ -282,6 +293,7 @@ class StrixDockerSandboxClient(DockerSandboxClient):
             list(exposed_ports),
         )
         container = self.docker_client.containers.create(**create_kwargs)
+        _verify_or_discard(container, image)
         logger.info(
             "Sandbox container created: id=%s image=%s",
             container.short_id if hasattr(container, "short_id") else "?",

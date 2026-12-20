@@ -59,7 +59,8 @@ def config_file(path: Path) -> Path:
     if dedicated() and (
         path.parent != settings_dir()
         or path.resolve() != path
-        or path.name.casefold() in {"subscription-auth.json", "mcp-servers.json"}
+        or path.name.casefold()
+        in {"subscription-auth.json", "mcp-servers.json", "sandbox-approval.json"}
         or path.suffix != ".json"
     ):
         raise ValueError("Use a separate JSON file in the controller settings directory")

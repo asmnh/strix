@@ -53,7 +53,7 @@ Strix are autonomous AI penetration testing agents that act just like real hacke
 
 ## Local builds and updates
 
-This fork has no public installer, automatic version check or self-update. Use a reviewed local build and provision the sandbox image in the selected daemon before use. The default `STRIX_IMAGE` is `strix-sandbox:dev`, matching the local build helper. Prefer an independently verified image ID for repeatable use. A missing image stops startup.
+This fork has no public installer, automatic version check or self-update. Use a reviewed local build and provision the sandbox image in the selected daemon before use. The default `STRIX_IMAGE` is `strix-sandbox:dev`, matching the local build helper. Docker now requires a [local image and CA approval record](HARDENING-PHASE-4.md#4a-local-proxy-certificate). A tag can select an image, but only the approved full local ID can be used. Keep the image, its private key and cache local.
 
 See the [local distribution notes](HARDENING-PHASE-2.md#2b-local-distribution) and [boundary verification](containers/boundary/README.md). The working test images are fixtures. Full application builds still need supply-chain and certificate review.
 

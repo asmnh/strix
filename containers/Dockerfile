@@ -50,7 +50,7 @@ RUN mkdir -p /home/pentester/tools /app/certs && \
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
     wget curl git vim nano unzip tar \
-    apt-transport-https ca-certificates gnupg lsb-release \
+    apt-transport-https ca-certificates openssl gnupg lsb-release \
     software-properties-common \
     gcc libc6-dev \
     python3 python3-pip python3-venv python3-setuptools \
@@ -71,28 +71,7 @@ RUN apt-get update && \
 
 RUN setcap cap_net_raw,cap_net_admin,cap_net_bind_service+eip $(which nmap)
 
-USER pentester
-RUN openssl ecparam -name prime256v1 -genkey -noout -out /app/certs/ca.key && \
-    openssl req -x509 -new -key /app/certs/ca.key \
-    -out /app/certs/ca.crt \
-    -days 3650 \
-    -subj "/C=US/ST=CA/O=Security Testing/CN=Testing Root CA" \
-    -addext "basicConstraints=critical,CA:TRUE" \
-    -addext "keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign" && \
-    openssl pkcs12 -export \
-    -out /app/certs/ca.p12 \
-    -inkey /app/certs/ca.key \
-    -in /app/certs/ca.crt \
-    -passout pass:"" \
-    -name "Testing Root CA" && \
-    chmod 644 /app/certs/ca.crt && \
-    chmod 600 /app/certs/ca.key && \
-    chmod 600 /app/certs/ca.p12
-
 USER root
-RUN cp /app/certs/ca.crt /usr/local/share/ca-certificates/ca.crt && \
-    update-ca-certificates
-
 RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
 
 USER pentester
@@ -321,6 +300,47 @@ RUN echo 'export PATH="/home/pentester/go/bin:/home/pentester/.local/bin:/home/p
 USER root
 COPY containers/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+# Local final layers only. Never publish this image or export the build cache.
+USER pentester
+ARG STRIX_CA_BUILDER
+ARG STRIX_PREVIOUS_CA
+RUN set -eu; \
+    case "$STRIX_CA_BUILDER" in ''|*[!A-Za-z0-9._-]*) exit 1 ;; esac; \
+    test "${#STRIX_CA_BUILDER}" -le 64; \
+    umask 077; \
+    openssl ecparam -name prime256v1 -genkey -noout -out /app/certs/ca.key && \
+    openssl req -x509 -new -key /app/certs/ca.key \
+    -out /app/certs/ca.crt \
+    -days 3650 \
+    -subj "/C=US/ST=CA/O=Security Testing/CN=Testing Root CA" \
+    -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign" && \
+    openssl pkcs12 -export \
+    -out /app/certs/ca.p12 \
+    -inkey /app/certs/ca.key \
+    -in /app/certs/ca.crt \
+    -passout pass:"" \
+    -name "Testing Root CA" && \
+    chmod 644 /app/certs/ca.crt && \
+    chmod 600 /app/certs/ca.key && \
+    chmod 600 /app/certs/ca.p12 && \
+    openssl x509 -in /app/certs/ca.crt -outform DER -out /app/certs/ca.der && \
+    fingerprint="$(sha256sum /app/certs/ca.der)" && \
+    fingerprint="${fingerprint%% *}" && \
+    rm /app/certs/ca.der && \
+    if [ -n "${STRIX_PREVIOUS_CA:-}" ]; then \
+        printf '%s' "$STRIX_PREVIOUS_CA" | grep -Eq '^[0-9a-f]{64}$' && \
+        test "${#STRIX_PREVIOUS_CA}" -eq 64 && \
+        test "$STRIX_PREVIOUS_CA" != "$fingerprint"; \
+    fi && \
+    printf '{"builder":"%s","created_utc":"%s","ca_sha256":"%s"}\n' \
+        "$STRIX_CA_BUILDER" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$fingerprint" > /app/certs/ca.json && \
+    chmod 644 /app/certs/ca.json
+
+USER root
+RUN cp /app/certs/ca.crt /usr/local/share/ca-certificates/ca.crt && \
+    update-ca-certificates
 
 USER pentester
 WORKDIR /workspace

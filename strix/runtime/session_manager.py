@@ -232,25 +232,38 @@ async def _resolve_extra_file_archive(
 
 
 async def _bootstrap_or_fall_back(
-    session: Any, *, host_url: str, container_url: str, upstream: str | None
+    session: Any,
+    *,
+    host_url: str,
+    container_url: str,
+    upstream: str | None,
+    status_sink: StatusSink | None = None,
 ) -> Any:
     try:
         return await bootstrap_caido(session, host_url=host_url, container_url=container_url)
     except Exception:
-        await _start_pass_through(session, upstream)
+        started = await _start_pass_through(session, upstream)
+        if status_sink:
+            outcome = (
+                "pass-through active, capture unavailable"
+                if started
+                else "pass-through unavailable"
+            )
+            status_sink(f"Warning: Caido startup failed, {outcome}")
         raise
 
 
-async def _start_pass_through(session: Any, upstream: str | None) -> None:
+async def _start_pass_through(session: Any, upstream: str | None) -> bool:
     try:
         started = await start_proxy_fallback(session, port=_CONTAINER_CAIDO_PORT, upstream=upstream)
     except Exception:
         logger.exception("Pass-through proxy raised after the Caido bootstrap failed")
-        return
+        return False
     if started:
         logger.warning("Caido bootstrap failed; sandbox traffic now uses a pass-through proxy")
     else:
         logger.error("Caido bootstrap failed and the pass-through proxy did not start")
+    return started
 
 
 def _session_backend_name() -> str:
@@ -371,6 +384,7 @@ async def create_or_reuse(
             host_url=host_caido_url,
             container_url=container_caido_url,
             upstream=proxy_upstream,
+            status_sink=report,
         )
 
     if defer:

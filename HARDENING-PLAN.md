@@ -114,6 +114,8 @@ See the [persistence implementation and verification record](HARDENING-PHASE-3.m
 
 ## Phase 4 — Independent compatibility-sensitive changes
 
+See the [Phase 4 verification record](HARDENING-PHASE-4.md) for implementation decisions, evidence and remaining limits.
+
 **D09–D10. Review each pass separately.** Use [PR 1154](https://github.com/usestrix/strix/pull/1154/files) as reference material. Recheck the latest code before porting any change.
 
 ### 4A. Proxy certificate lifecycle

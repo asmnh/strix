@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from strix.runtime import session_manager
 from strix.runtime.caido_bootstrap import bootstrap_caido, start_proxy_fallback
 
 
@@ -110,3 +111,30 @@ async def test_fallback_rejects_a_malformed_upstream() -> None:
     with pytest.raises(ValueError, match="upstream"):
         await start_proxy_fallback(session, port=48080, upstream="x; rm -rf /")  # type: ignore[arg-type]
     assert session.script == ""
+
+
+@pytest.mark.parametrize("outcome", [True, False, None])
+async def test_fallback_status_reaches_operator(
+    monkeypatch: pytest.MonkeyPatch, outcome: bool | None
+) -> None:
+    async def fail(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("fixture failure")
+
+    async def fallback(*_args: Any, **_kwargs: Any) -> bool:
+        if outcome is None:
+            raise OSError("fixture error")
+        return outcome
+
+    monkeypatch.setattr(session_manager, "bootstrap_caido", fail)
+    monkeypatch.setattr(session_manager, "start_proxy_fallback", fallback)
+    notes: list[str] = []
+    with pytest.raises(RuntimeError, match="fixture failure"):
+        await session_manager._bootstrap_or_fall_back(
+            object(),
+            host_url="fixture",
+            container_url="fixture",
+            upstream=None,
+            status_sink=notes.append,
+        )
+    assert len(notes) == 1 and notes[0].startswith("Warning:")
+    assert ("pass-through active" if outcome else "pass-through unavailable") in notes[0]

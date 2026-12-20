@@ -216,6 +216,9 @@ async def run_cli(args: Any) -> None:  # noqa: PLR0915
         )
 
     def _note_startup_phase(phase: str) -> None:
+        if phase.startswith("Warning:"):
+            console.print(Text(phase, style="bold yellow"))
+            return
         startup_phase[:] = [phase]
 
     try:
