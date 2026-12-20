@@ -377,40 +377,19 @@ _CALLBACK_HTML = """<!doctype html>
     background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .14);
   }
   .msg { margin: 0 auto; max-width: 34ch; color: #b5b5b5; line-height: 1.6; font-size: .98rem; }
-  .rule { height: 1px; background: rgba(255, 255, 255, .07); margin: 26px 0 0; }
-  .tagline { margin: 22px 0 0; color: #7c7c7c; font-size: .9rem; line-height: 1.55; }
-  .tagline b { color: #ededed; font-weight: 500; }
-  .links {
-    margin-top: 18px; display: flex; gap: 8px; justify-content: center;
-    align-items: center; flex-wrap: wrap; font-size: .84rem;
-  }
-  .links a { color: #a3a3a3; text-decoration: none; transition: color .15s ease; }
-  .links a:hover { color: #fff; }
-  .links .dot { color: #3a3a3a; }
   .close { margin: 24px 0 0; color: #5a5a5a; font-size: .78rem; text-align: center; }
 </style></head>
 <body>
-  <a class="topbar" href="https://strix.ai" target="_blank" rel="noopener"
-     aria-label="Strix — strix.ai">
+  <div class="topbar">
     <!--LOGO-->
     <span>Strix</span>
-  </a>
+  </div>
   <div class="brand">Strix</div>
   <h1>You're signed in</h1>
   <main class="card">
     <div class="badge">✓</div>
     <p class="msg">Strix is connected to your ChatGPT subscription. Head back to your
       terminal — your security test runs there.</p>
-    <div class="rule"></div>
-    <p class="tagline">Autonomous AI hackers that <b>find and fix</b> your app's
-      vulnerabilities.</p>
-    <nav class="links">
-      <a href="https://strix.ai" target="_blank" rel="noopener">strix.ai</a>
-      <span class="dot">·</span>
-      <a href="https://docs.strix.ai" target="_blank" rel="noopener">docs</a>
-      <span class="dot">·</span>
-      <a href="https://discord.gg/strix-ai" target="_blank" rel="noopener">community</a>
-    </nav>
   </main>
   <p class="close">You can close this tab.</p>
 </body></html>"""

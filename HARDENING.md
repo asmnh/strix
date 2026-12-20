@@ -33,7 +33,7 @@ The initial environment is macOS with OrbStack and a dedicated Docker-in-Docker 
 | --- | --- | --- |
 | 0 | Baseline and local build inventory | Retained workflows, trust assumptions and rollback |
 | 1 | OrbStack and DinD design | Mounts, ports, controller state, network policy and limits of isolation |
-| 2 | Removal of analytics, updates and Strix services | No unwanted startup or UI requests, local workflows preserved |
+| 2 | [Removal of analytics, updates and Strix services](HARDENING-PHASE-2.md) | Component checks passed. End-to-end traffic verification remains pending. |
 | 3 | Build and launch inference choices, persistence | Explicit overrides, credential reuse, durable resume |
 | 4 | Independent compatibility-sensitive passes | Proxy key lifecycle, resource guards and integration regressions |
 | 5 | Local artifact maintenance | Pinning, update lag, manual exceptions and offline rebuild inputs |

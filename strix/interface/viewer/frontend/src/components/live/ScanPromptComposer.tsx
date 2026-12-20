@@ -15,6 +15,7 @@ const ROOT_TARGET_VALUE = "__root__";
 interface ScanPromptComposerProps {
   /** All agents in the run; used to resolve the root and running children. */
   agents: TranscriptAgent[];
+  runName: string;
   /**
    * Single-agent (modal) mode: pins the composer to one agent and shows a
    * static "Target: <name>" pill instead of the dropdown. Omit for the
@@ -34,6 +35,7 @@ interface ScanPromptComposerProps {
  */
 export function ScanPromptComposer({
   agents,
+  runName,
   fixedAgentId,
   className,
 }: ScanPromptComposerProps) {
@@ -123,7 +125,7 @@ export function ScanPromptComposer({
     setSending(true);
     setFeedback(null);
     const name = targetName;
-    const res = await steerAgent(targetId, message);
+    const res = await steerAgent(runName, targetId, message);
     setSending(false);
     if (res.ok) {
       setValue("");
@@ -133,7 +135,7 @@ export function ScanPromptComposer({
     } else {
       setFeedback("Could not send that message. Try again.");
     }
-  }, [sending, value, targetId, targetName]);
+  }, [sending, value, targetId, targetName, runName]);
 
   if (!expanded) {
     return (

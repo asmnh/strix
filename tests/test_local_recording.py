@@ -22,7 +22,7 @@ def test_timing_is_independent_of_legacy_toggle(
     assert not (tmp_path / ".strix" / ".seen").exists()
 
 
-def test_no_analytics_destinations_or_browser_senders() -> None:
+def test_no_analytics_or_hosted_services() -> None:
     root = Path(__file__).resolve().parents[1]
     package = root / "strix"
     assert not list((package / "telemetry").glob("*.py"))
@@ -35,6 +35,17 @@ def test_no_analytics_destinations_or_browser_senders() -> None:
     for path in files:
         source = path.read_text(encoding="utf-8")
         for marker in (
+            "app.strix.ai",
+            "cli-identity.json",
+            "platform-auth.json",
+            "viewer-auth.json",
+            "update-check.json",
+            "strix.interface.cloud",
+            "STRIX_APP_URL",
+            "STRIX_API_TOKEN",
+            "/api/auth/otp",
+            "/api/feedback",
+            "/api/report/send",
             "strix.telemetry",
             "posthog.com",
             "scarf.sh",

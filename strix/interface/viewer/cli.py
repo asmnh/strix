@@ -9,14 +9,14 @@ from typing import TYPE_CHECKING
 
 from rich.console import Console
 
-from strix.core.paths import (
-    has_run_record,
-    latest_run_dir,
-    run_dir_for,
-    runs_base_dir,
-    runs_label,
+from strix.core.paths import runs_base_dir, runs_label
+from strix.interface.viewer.server import (
+    authorized_url,
+    bundle_is_built,
+    resolve_run_dir,
+    serve,
+    viewer_run_dirs,
 )
-from strix.interface.viewer.server import authorized_url, bundle_is_built, serve
 from strix.interface.viewer.transcript import read_run_summary
 
 
@@ -74,9 +74,7 @@ def run_view(argv: list[str]) -> None:
         port=args.port,
         open_browser=not args.no_open,
     )
-    # The tokened URL is what authorizes the browser (steering, report sending,
-    # history). Print it rather than the bare URL so the operator -- and only
-    # the operator -- can open or share an authorized link.
+    # This URL grants access to the run directory and its history.
     open_url = authorized_url(url, token)
 
     run_name = run_dir.name
@@ -116,30 +114,19 @@ def _state_label(summary: dict[str, object]) -> str:
 
 def _resolve_run_dir(run: str | None, console: Console) -> Path:
     if run:
-        try:
-            run_dir = run_dir_for(run)
-        except ValueError:
-            _fail_no_run(console, requested=run)
-        if not has_run_record(run_dir):
+        run_dir = resolve_run_dir(runs_base_dir(), run)
+        if run_dir is None:
             _fail_no_run(console, requested=run)
         return run_dir
 
-    latest = latest_run_dir()
-    if latest is None:
+    runs = viewer_run_dirs(runs_base_dir())
+    if not runs:
         _fail_no_run(console, requested=None)
-    return latest
+    return runs[0]
 
 
 def _fail_no_run(console: Console, *, requested: str | None) -> NoReturn:
-    base = runs_base_dir()
-    available = (
-        sorted(
-            (child.name for child in base.iterdir() if has_run_record(child)),
-            reverse=True,
-        )
-        if base.is_dir()
-        else []
-    )
+    available = [child.name for child in viewer_run_dirs(runs_base_dir())]
 
     if requested:
         console.print(f"[bold red]No run named '{requested}' under {runs_label()}.[/]")
