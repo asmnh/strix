@@ -12,7 +12,6 @@ from strix.config import apply_config_override, inference
 from strix.config.settings import DEFAULT_MAX_TURNS
 from strix.core.paths import RUNS_DIR_NAME, run_dir_for, runtime_state_dir
 from strix.interface.scan_setup import attach_workspace_mount, build_targets_info
-from strix.interface.update_check import self_update
 from strix.interface.utils import (
     check_mountable_dir,
     collect_local_sources,
@@ -52,7 +51,6 @@ def _positive_int(value: str) -> int:
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        allow_abbrev=False,
         description="Strix Multi-Agent Cybersecurity Penetration Testing Tool",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
@@ -107,14 +105,6 @@ Examples:
         "--version",
         action="version",
         version=f"strix {get_version()}",
-    )
-
-    parser.add_argument(
-        "--update",
-        action="store_true",
-        help="Install an upstream release, replacing fork privacy changes. Self-updates the "
-        "standalone binary install; for pip/pipx/uv installs, prints the "
-        "matching upgrade command instead.",
     )
 
     parser.add_argument(
@@ -362,9 +352,6 @@ Examples:
         os.environ["STRIX_MCP_ONLY"] = ",".join(args.mcp_server)
     if args.mcp_exclude:
         os.environ["STRIX_MCP_EXCLUDE"] = ",".join(args.mcp_exclude)
-
-    if args.update:
-        sys.exit(0 if self_update() else 1)
 
     if args.fail_on and not args.non_interactive and terminal_attached():
         # Without a terminal main() switches to headless anyway, so the

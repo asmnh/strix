@@ -13,7 +13,7 @@ from pydantic import AliasChoices, BaseModel
 
 from strix.config.inference import InferenceError
 from strix.config.settings import LlmSettings, Settings
-from strix.utils.secret_files import write_secret_text
+from strix.utils.secret_files import read_secret_object, secret_file_target, write_secret_text
 
 
 if TYPE_CHECKING:
@@ -83,9 +83,19 @@ def persist_current() -> None:
     """
     s = load_settings()
     target = _override or _DEFAULT_PATH
-    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    document: dict[str, Any] = {}
+    if target.is_symlink():
+        # A corrupt file behind an operator's link must not be replaced with defaults.
+        target = secret_file_target(target)
+        document = read_secret_object(target)
+        stored = document.get("env") if document else {}
+        if not isinstance(stored, dict):
+            raise ValueError(f"Expected a settings file with an env object at {target}")
+        saved = {str(key).upper(): value for key, value in stored.items()}
+    else:
+        saved = _read_env_block(target)
 
-    env_block = _drop_stale_llm_connection(_read_env_block(target))
+    env_block = _drop_stale_llm_connection(saved)
     for sub_name in type(s).model_fields:
         sub_model = getattr(s, sub_name)
         if not isinstance(sub_model, BaseModel):
@@ -100,7 +110,8 @@ def persist_current() -> None:
             if os.environ[active]:
                 env_block[active] = os.environ[active]
 
-    write_secret_text(target, json.dumps({"env": env_block}, indent=2))
+    document["env"] = env_block
+    write_secret_text(target, json.dumps(document, indent=2))
 
 
 def _aliases_for(finfo: FieldInfo) -> list[str]:

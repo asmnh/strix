@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any
 import requests
 
 from strix.config.inference import require_hosted
-from strix.utils.secret_files import read_secret_object, write_secret_text
+from strix.utils.secret_files import read_secret_object, secret_file_target, write_secret_text
 
 
 if TYPE_CHECKING:
@@ -58,12 +58,26 @@ _refresh_lock = threading.Lock()
 AUTH_PATH = Path.home() / ".strix" / "subscription-auth.json"
 
 
+class CredentialStoreError(ValueError):
+    """Local credential storage failed. Never include the contents in diagnostics."""
+
+
 def _read_store() -> dict[str, Any]:
-    return read_secret_object(AUTH_PATH)
+    try:
+        return read_secret_object(AUTH_PATH)
+    except (OSError, ValueError, TypeError, RuntimeError) as exc:
+        raise CredentialStoreError(
+            "Cannot read subscription credentials. Check the file format, link and permissions."
+        ) from exc
 
 
 def _write_store(data: dict[str, Any]) -> None:
-    write_secret_text(AUTH_PATH, json.dumps(data, indent=2))
+    try:
+        write_secret_text(AUTH_PATH, json.dumps(data, indent=2))
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise CredentialStoreError(
+            "Cannot save subscription credentials. Check the link and directory permissions."
+        ) from exc
 
 
 def read_record() -> dict[str, Any] | None:
@@ -90,11 +104,14 @@ def logout() -> None:
     if PROVIDER not in data:
         return
     del data[PROVIDER]
-    if data:
+    # Keep a managed symlink usable, but clear the account in its actual store.
+    if data or AUTH_PATH.is_symlink():
         _write_store(data)
         return
-    with contextlib.suppress(OSError):
-        AUTH_PATH.unlink()
+    try:
+        AUTH_PATH.unlink(missing_ok=True)
+    except OSError as exc:
+        raise CredentialStoreError("Cannot remove subscription credentials.") from exc
 
 
 @contextlib.contextmanager
@@ -108,7 +125,7 @@ def _refresh_guard() -> Iterator[None]:
         except ImportError:
             yield
             return
-        lock_path = AUTH_PATH.with_suffix(".lock")
+        lock_path = secret_file_target(AUTH_PATH).with_suffix(".lock")
         lock_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
         with os.fdopen(fd, "r+") as handle:

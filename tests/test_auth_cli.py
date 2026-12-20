@@ -37,6 +37,19 @@ def test_status_not_signed_in() -> None:
     assert auth_cli.run_auth(["status"]) == 1
 
 
+@pytest.mark.parametrize("command", ["status", "logout"])
+def test_malformed_store_is_preserved_and_not_printed(
+    command: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    codex.AUTH_PATH.parent.mkdir(parents=True)
+    codex.AUTH_PATH.write_text("{private-marker")
+    assert auth_cli.run_auth([command]) == 1
+    captured = capsys.readouterr()
+    assert "Cannot read subscription credentials" in captured.out
+    assert "private-marker" not in captured.out + captured.err
+    assert codex.AUTH_PATH.read_text() == "{private-marker"
+
+
 def test_login_rejects_unsupported_provider(monkeypatch: pytest.MonkeyPatch) -> None:
     def _should_not_run(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
         msg = "OAuth flow must not start for an unsupported provider"

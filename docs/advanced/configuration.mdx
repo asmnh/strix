@@ -269,6 +269,7 @@ export STRIX_SANDBOX_EXECUTION_TIMEOUT="300"
 ## Privacy and updates in this fork
 
 - Model permission defaults to private for each invocation, including resume. Public access requires explicit hosted permission. The default accepts loopback and private IP addresses, plus a mapped host gateway. It rejects ambiguous API bases and redirects. This policy only covers inference. Docker, search, MCP, Git and other integrations can make their own network requests.
-- Local reports, saved settings and provider credentials remain on disk. Keep them private. Credential files use owner-only writes on POSIX. Linked credential files are unsupported. The local viewer session covers eligible runs under the same run directory. Keep viewer links and cookies private.
+- Local reports, saved settings and provider credentials remain on disk. Keep them private. The local viewer session covers eligible runs under the same run directory. Keep viewer links and cookies private.
+- Settings and subscription credentials may be symlinks to regular files. Use links you control. Saving replaces the target atomically and preserves the link. The target directory must be writable. New credential files use owner-only permissions on POSIX. Signing out clears a linked subscription store without removing the link.
 - Strix analytics, email confirmation, report relay and platform accounts are removed. Existing local credentials and records are not deleted. Optional timing data stays in local records.
-- Background upstream version checks are off by default. `STRIX_CHECK_UPSTREAM=1` opts in to checks against GitHub or PyPI. The existing CI and `STRIX_NO_UPDATE_CHECK` exclusions still apply. Explicit updates can replace this fork with an upstream release.
+- The CLI has no built-in updater or background version check. Installing an upstream release separately can replace this fork. Container image downloads and third-party software have their own update behavior.

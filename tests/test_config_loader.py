@@ -440,6 +440,35 @@ def test_persist_current_empty_primary_alias_does_not_save_sibling(
     assert json.loads(target.read_text(encoding="utf-8")) == {"env": {"PERPLEXITY_API_KEY": "pplx"}}
 
 
+def test_linked_config_preserves_target_and_extra_fields(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "settings.json"
+    target.write_text('{"env": {}, "comment": "private"}')
+    link = tmp_path / "cli-config.json"
+    link.symlink_to(target)
+    loader.apply_config_override(link)
+    monkeypatch.setenv("STRIX_RUN_RECORD_TIMINGS", "true")
+    loader.persist_current()
+    assert link.is_symlink()
+    saved = json.loads(target.read_text())
+    assert saved["comment"] == "private"
+    assert saved["env"]["STRIX_RUN_RECORD_TIMINGS"] == "true"
+
+
+@pytest.mark.parametrize("contents", ["{broken", '{"unrelated": true}'])
+def test_linked_config_preserves_invalid_target(tmp_path: Path, contents: str) -> None:
+    target = tmp_path / "settings.json"
+    target.write_text(contents)
+    link = tmp_path / "cli-config.json"
+    link.symlink_to(target)
+    loader.apply_config_override(link)
+    with pytest.raises(ValueError):
+        loader.persist_current()
+    assert link.is_symlink()
+    assert target.read_text() == contents
+
+
 def test_persist_current_replaces_corrupt_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

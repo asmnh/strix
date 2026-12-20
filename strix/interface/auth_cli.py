@@ -62,7 +62,11 @@ def run_auth(argv: list[str]) -> int:
     }
     handler = handlers.get(subcommand)
     if handler is not None:
-        return handler()
+        try:
+            return handler()
+        except codex.CredentialStoreError as exc:
+            console.print(str(exc), style="red", markup=False)
+            return 1
 
     console.print(f"[red]Unknown auth command:[/] {subcommand}\n")
     console.print(_USAGE)
@@ -70,7 +74,7 @@ def run_auth(argv: list[str]) -> int:
 
 
 def _login(console: Console, argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="strix auth login", allow_abbrev=False)
+    parser = argparse.ArgumentParser(prog="strix auth login", add_help=True)
     inference.add_mode_flag(parser)
     parser.add_argument(
         "provider",

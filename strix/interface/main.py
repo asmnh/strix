@@ -42,13 +42,6 @@ from strix.interface.scan_setup import (
     preflight_request,
     prepare_run,
 )
-from strix.interface.update_check import (
-    is_binary_install,
-    notify_update,
-    prompt_update_if_available,
-    restart_after_update,
-    start_background_check,
-)
 from strix.interface.utils import (
     build_final_stats_text,
 )
@@ -453,12 +446,6 @@ def main() -> None:
     start_import_warmup()
     _fall_back_to_headless(args)
 
-    start_background_check()
-    if not args.non_interactive and prompt_update_if_available(Console()):
-        if is_binary_install() and sys.platform != "win32":
-            restart_after_update()
-        sys.exit(0)
-
     if args.resume_picker:
         _pick_run_to_resume(args)
 
@@ -506,7 +493,6 @@ def main() -> None:
 
     if not args.run_name:
         # Setup mode where the user quit before starting a scan: nothing ran.
-        notify_update(Console())
         return
 
     results_path = run_dir_for(args.run_name)

@@ -18,6 +18,22 @@ tui_runtime: Any = importlib.import_module("strix.interface.tui.runtime")
 tui_sidecar: Any = importlib.import_module("strix.interface.tui.sidecar")
 
 
+def test_abbreviated_version_and_no_self_update(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["strix", "--vers"])
+    with pytest.raises(SystemExit) as version:
+        cli_args.parse_arguments()
+    assert version.value.code == 0
+    assert "strix " in capsys.readouterr().out
+
+    monkeypatch.setattr(sys, "argv", ["strix", "--help"])
+    with pytest.raises(SystemExit) as help_result:
+        cli_args.parse_arguments()
+    assert help_result.value.code == 0
+    assert "--update" not in capsys.readouterr().out
+
+
 def _launch(
     monkeypatch: pytest.MonkeyPatch,
     *,
@@ -52,8 +68,6 @@ def _launch(
     args.inference_mode = ["hosted"]
     monkeypatch.setattr(cli_main.inference, "_mode", "private")
     monkeypatch.setattr(cli_main, "parse_arguments", lambda: args)
-    monkeypatch.setattr(cli_main, "start_background_check", lambda: None)
-    monkeypatch.setattr(cli_main, "prompt_update_if_available", lambda _console: False)
     monkeypatch.setattr(cli_main, "check_docker_installed", lambda: None)
     monkeypatch.setattr(cli_main, "pull_docker_image", lambda: None)
     monkeypatch.setattr(cli_main, "validate_environment", lambda: None)
@@ -61,7 +75,6 @@ def _launch(
     monkeypatch.setattr(cli_main, "_bootstrap_scan", lambda _args: calls.append("bootstrap"))
     monkeypatch.setattr(cli_main, "_pick_run_to_resume", lambda _args: calls.append("pick"))
     monkeypatch.setattr(cli_main, "run_tui", run_tui)
-    monkeypatch.setattr(cli_main, "notify_update", lambda _console: None)
 
     cli_main.main()
     return calls
@@ -127,8 +140,6 @@ def test_tui_startup_failure_marks_the_prepared_run_failed(monkeypatch: pytest.M
     args.inference_mode = ["hosted"]
     monkeypatch.setattr(cli_main.inference, "_mode", "private")
     monkeypatch.setattr(cli_main, "parse_arguments", lambda: args)
-    monkeypatch.setattr(cli_main, "start_background_check", lambda: None)
-    monkeypatch.setattr(cli_main, "prompt_update_if_available", lambda _console: False)
     monkeypatch.setattr(cli_main, "check_docker_installed", lambda: None)
     monkeypatch.setattr(cli_main, "pull_docker_image", lambda: None)
     monkeypatch.setattr(cli_main, "validate_environment", lambda: None)
@@ -261,8 +272,6 @@ def test_tui_process_dying_after_startup_prints_a_panel_instead_of_a_traceback(
     args.inference_mode = ["hosted"]
     monkeypatch.setattr(cli_main.inference, "_mode", "private")
     monkeypatch.setattr(cli_main, "parse_arguments", lambda: args)
-    monkeypatch.setattr(cli_main, "start_background_check", lambda: None)
-    monkeypatch.setattr(cli_main, "prompt_update_if_available", lambda _console: False)
     monkeypatch.setattr(cli_main, "check_docker_installed", lambda: None)
     monkeypatch.setattr(cli_main, "pull_docker_image", lambda: None)
     monkeypatch.setattr(cli_main, "validate_environment", lambda: None)

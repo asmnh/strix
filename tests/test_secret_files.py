@@ -66,16 +66,33 @@ def test_overwriting_an_existing_record_keeps_it_restricted(tmp_path: Path) -> N
         assert stat.S_IMODE(target.stat().st_mode) == SECRET_FILE_MODE
 
 
-def test_linked_store_rejected(tmp_path: Path) -> None:
-    target = tmp_path / "real.json"
-    target.write_text("{}")
+def test_linked_store_preserves_relative_links_and_replaces_target(tmp_path: Path) -> None:
+    target = tmp_path / "private" / "real.json"
+    target.parent.mkdir()
+    target.write_text('{"v": 1}')
+    link = tmp_path / "alias"
+    link.symlink_to(target.relative_to(tmp_path))
+    assert read_secret_object(link) == {"v": 1}
+    write_secret_text(link, '{"v": 2}')
+    assert link.is_symlink()
+    assert link.resolve() == target.resolve()
+    assert read_secret_object(target) == {"v": 2}
+    if sys.platform != "win32":
+        assert stat.S_IMODE(target.stat().st_mode) == SECRET_FILE_MODE
+
+
+def test_linked_store_accepts_missing_target_but_rejects_malformed_data(tmp_path: Path) -> None:
+    target = tmp_path / "missing.json"
     link = tmp_path / "alias"
     link.symlink_to(target)
-    with pytest.raises(ValueError):
-        read_secret_object(link)
-    with pytest.raises(ValueError):
-        write_secret_text(link, "unsafe")
+    assert read_secret_object(link) == {}
+    write_secret_text(link, "{}")
+    assert link.is_symlink()
     assert target.read_text() == "{}"
+    target.write_text("{broken")
+    with pytest.raises(ValueError, match="Invalid JSON"):
+        read_secret_object(link)
+    assert target.read_text() == "{broken"
 
 
 def test_write_failure_preserves_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

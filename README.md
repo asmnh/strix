@@ -36,7 +36,7 @@ Strix are autonomous AI penetration testing agents that act just like real hacke
 
 ## Quick start and updates
 
-See the [quickstart](docs/quickstart.mdx) and [configuration reference](docs/advanced/configuration.mdx). The upstream installer, published packages and explicit self-update command target upstream releases. Installing those releases replaces this fork's privacy changes. Automatic update checks are off by default.
+See the [quickstart](docs/quickstart.mdx) and [configuration reference](docs/advanced/configuration.mdx). This fork has no built-in updater or background version check. The upstream installer and published packages install upstream releases without this fork's privacy changes.
 
 ## ✨ Features
 
@@ -144,7 +144,7 @@ strix -n --target https://your-app.com
 
 ### Configuration and privacy
 
-This fork keeps the original settings and run directories. Settings can include plaintext API keys and custom headers. Keep the files and backups private. The [configuration reference](docs/advanced/configuration.mdx) explains model access, recording and update checks.
+This fork keeps the original settings and run directories. Settings can include plaintext API keys and custom headers. Keep the files and backups private. The [configuration reference](docs/advanced/configuration.mdx) explains model access, recording and linked files.
 
 The `--inference-mode` option defaults to `private` every time. Public provider access and login require an explicit `hosted` selection for that invocation. Saved credentials do not grant permission. GitHub Actions is disabled on this fork.
 

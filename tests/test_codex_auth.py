@@ -157,6 +157,16 @@ def test_store_roundtrip_and_logout() -> None:
     codex.logout()  # no-op when already gone
 
 
+def test_logout_clears_linked_store_without_removing_link(_tmp_store: Path) -> None:
+    _tmp_store.parent.mkdir(parents=True)
+    target = _tmp_store.parent / "private.json"
+    target.write_text(json.dumps({codex.PROVIDER: {"type": "oauth"}}))
+    _tmp_store.symlink_to(target)
+    codex.logout()
+    assert _tmp_store.is_symlink()
+    assert json.loads(target.read_text()) == {}
+
+
 def test_read_record_rejects_incomplete_records() -> None:
     codex.save_record({"type": "oauth", "access": "a"})  # missing refresh/account
     assert codex.read_record() is None
