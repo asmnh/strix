@@ -1,6 +1,27 @@
+# Why this fork exists
+
+I want to run Strix against projects I control, using a model I run myself. A scan can put source code, credentials and private findings in the same conversation. I want to know which services receive that information, what the agent can change on my machine and when a run is getting out of hand.
+
+The goal is to keep the parts of Strix that make it useful while giving the operator more control over those decisions.
+
+| What will change | Why |
+| --- | --- |
+| Remove product analytics, Strix Cloud accounts, email verification, report relay and automatic updates. Keep the local viewer and usage accounting. | Opening a report or starting a local session shouldn't require a vendor account or send an analytics event. |
+| Default to private inference. Allow a hosted-provider build and an explicit per-launch override in either direction. | Operators should know where prompts go before the first request. A stored key or failed connection shouldn't silently change that choice. |
+| Use a dedicated Docker daemon inside OrbStack, explicit workspace mounts and inspectable controller settings. Keep staged inputs in Docker volumes. | I want to edit a selected project and resume long runs without handing the controller my everyday Docker socket or entire home directory. |
+| Make activity, resource limits and cleanup failures visible. | A local model can consume hours of compute while the displayed dollar cost stays at zero. I want to notice that early and be able to stop it. |
+| Build locally, pin reviewed inputs and wait 14 days for routine updates. Review urgent security fixes manually. | The delay gives maintainers time to spot bad releases. The sandbox image contains a locally generated interception key, so the image and its cache stay local. |
+
+The CLI, TUI, browser viewer, proxy, web search, remote Git, MCP and skills stay in scope. **Private inference does not make a run offline.** Search queries, repository requests and configured integrations can still send data elsewhere. Public internet access and the Mac host gateway are intentional. The proposed controls reduce accidental access and unwanted communications. They cannot safely contain malware.
+
+Read the [roadmap](HARDENING.md), [implementation plan](HARDENING-PLAN.md) and [Phase 0 baseline](HARDENING-BASELINE.md) for the decisions, current behavior and remaining checks.
+
 > [!IMPORTANT]
-> **This fork is in the planning stage.** Read the [hardening roadmap](HARDENING.md) and [phased implementation plan](HARDENING-PLAN.md).
-> No hardening changes have shipped. The upstream instructions below can install upstream software and contact external services.
+> **No runtime hardening has shipped on this branch yet.** The upstream instructions below can install upstream software and contact external services.
+
+---
+
+## Upstream README
 
 <p align="center">
   <a href="https://strix.ai/">
