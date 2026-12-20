@@ -21,7 +21,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
-from strix.config import codex, inference, load_settings
+from strix.config import codex, load_settings
 
 
 if TYPE_CHECKING:
@@ -38,10 +38,7 @@ _CALLBACK_TIMEOUT_S = 300
 LOGIN_PROVIDER = "chatgpt"
 _ACCEPTED_PROVIDERS = frozenset({LOGIN_PROVIDER, codex.PROVIDER})
 
-_USAGE = (
-    "Usage:\n  strix auth login chatgpt [--manual] --inference-mode hosted"
-    "\n  strix auth status\n  strix auth logout"
-)
+_USAGE = "Usage:\n  strix auth login chatgpt [--manual]\n  strix auth status\n  strix auth logout"
 
 
 def run_auth(argv: list[str]) -> int:
@@ -75,7 +72,6 @@ def run_auth(argv: list[str]) -> int:
 
 def _login(console: Console, argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="strix auth login", add_help=True)
-    inference.add_mode_flag(parser)
     parser.add_argument(
         "provider",
         nargs="?",
@@ -97,13 +93,6 @@ def _login(console: Console, argv: list[str]) -> int:
             f"[red]Unsupported provider:[/] {args.provider}. "
             f"Only '{LOGIN_PROVIDER}' (ChatGPT subscription) is supported."
         )
-        return 2
-
-    try:
-        console.print(inference.select_mode(args.inference_mode))
-        inference.require_hosted()
-    except inference.InferenceError as exc:
-        console.print(str(exc))
         return 2
 
     verifier, challenge = codex.generate_pkce()

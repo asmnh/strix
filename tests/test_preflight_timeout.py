@@ -73,7 +73,6 @@ def test_preflight_request_fails_after_its_own_timeout_with_a_clear_message() ->
     assert model.request_timeouts == [1]
 
 
-@pytest.mark.usefixtures("hosted_inference")
 def test_preflight_model_connection_uses_the_preflight_timeout(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -94,7 +93,6 @@ def test_preflight_model_connection_uses_the_preflight_timeout(
     assert seen["api_base_setting"] == "LLM_API_BASE"
 
 
-@pytest.mark.usefixtures("hosted_inference")
 def test_warm_up_checks_the_dedupe_model_with_its_own_headers_and_the_preflight_timeout(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -135,7 +133,6 @@ def test_warm_up_checks_the_dedupe_model_with_its_own_headers_and_the_preflight_
     assert calls[1][0] is dedupe_model
 
 
-@pytest.mark.usefixtures("hosted_inference")
 def test_warm_up_checks_each_model_with_its_own_body_fields(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

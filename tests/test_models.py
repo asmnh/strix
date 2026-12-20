@@ -128,7 +128,6 @@ def test_non_azure_routes_keep_strict_tool_schemas(model_name: str, api_base: st
         ("ollama/llama3", True),
     ],
 )
-@pytest.mark.usefixtures("hosted_inference")
 def test_routes_through_litellm_matches_the_provider(
     monkeypatch: pytest.MonkeyPatch, model_name: str, litellm: bool
 ) -> None:
@@ -171,7 +170,6 @@ def test_api_type_override_settings(monkeypatch: pytest.MonkeyPatch) -> None:
         ("responses", OpenAIResponsesModel),
     ],
 )
-@pytest.mark.usefixtures("hosted_inference")
 def test_api_type_overrides_the_api_base_route(
     monkeypatch: pytest.MonkeyPatch, api_type: str | None, expected: type
 ) -> None:

@@ -199,7 +199,6 @@ class _DummyModel(Model):
         raise NotImplementedError
 
 
-@pytest.mark.usefixtures("hosted_inference")
 def test_idle_timeout_is_configurable(
     monkeypatch: pytest.MonkeyPatch, _reset_settings: None
 ) -> None:
@@ -216,7 +215,6 @@ def test_idle_timeout_is_configurable(
     assert model._total_timeout == 400
 
 
-@pytest.mark.usefixtures("hosted_inference")
 def test_idle_timeout_is_off_without_streaming(
     monkeypatch: pytest.MonkeyPatch, _reset_settings: None
 ) -> None:

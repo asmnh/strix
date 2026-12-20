@@ -15,8 +15,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
-from strix.config import codex, inference, load_settings, persist_current
-from strix.config.loader import check_inference_aliases
+from strix.config import codex, load_settings, persist_current
 from strix.core.paths import RUNS_DIR_NAME, run_dir_for
 from strix.interface.cli_args import (
     FAIL_ON_SEVERITIES,
@@ -435,15 +434,9 @@ def main() -> None:
 
         sys.exit(run_completions(sys.argv[2:]))
 
-    args = parse_arguments()
-    try:
-        Console(stderr=True).print(inference.select_mode(args.inference_mode))
-        check_inference_aliases()
-        inference.validate_routes(load_settings())
-    except inference.InferenceError as exc:
-        _print_error_panel("INFERENCE POLICY", str(exc))
-        sys.exit(1)
     start_import_warmup()
+
+    args = parse_arguments()
     _fall_back_to_headless(args)
 
     if args.resume_picker:
