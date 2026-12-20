@@ -55,3 +55,33 @@ Cancellation requests and sandbox cleanup failures also go to the local status s
 - Rendered the overlay. OrbStack accepted and reported the explicit 64 MiB storage option and the memory, PID, CPU and log settings on a disposable container. This does not verify quota enforcement on the nested daemon. No disk filling or live exhaustion.
 - 300 selected checks passed across 4A and 4B. [Synthetic checks](tests/test_operator_limits.py) cover invalid and disabled settings, sampled thresholds, an unpriced model, a small budget and extension, an interrupted idle child, failed deletion, readable run state and oversized inputs. [Existing policy checks](tests/test_budget_pause_policy.py) exercise hook behavior without starting agent loops. No full controller, TUI or live cancellation was exercised.
 - Rollback to `cc9b555c` removes the limits overlay and new warnings. Preserve run directories. Existing containers retain their creation-time settings until replaced.
+
+## 4C Retained integration compatibility
+
+Review against `06fa7952`. Changes here cover viewer privacy, bounded control input and regression tests. No changes to agent instructions, tool execution, search provider selection or network grants.
+
+| Surface | Evidence and result | Operator implications |
+| --- | --- | --- |
+| [Viewer](strix/interface/viewer/server.py) | [Local HTTP fixtures](tests/test_viewer.py) checked bootstrap, history authorization, distinct session cookies, wrong runs, steering and oversized submissions. Removed raw request lines and browser URLs from debug logs. Set no-referrer and no-store. Control bodies require a single decimal length of at most 64 KiB. Existing UI messages are limited to 4,000 characters. | The operator URL still grants access across the local run root. Protect console output, browser history and TUI state. Retain the process cookie and run checks. Review large or streaming third-party control clients separately. |
+| [Proxy](strix/runtime/session_manager.py) | The private HTTP peer fixture in 4A and mocked bootstrap, pass-through and cancellation checks preserved the controller route. | No browser, real Caido startup, TLS interception or fallback process was exercised. The warning distinguishes capture failure from loss of pass-through. |
+| [Local account removal](tests/test_local_recording.py) | Searched runtime Python, packaged viewer JS, frontend source and packaging references for removed service markers. Viewer tests confirm retired account and feedback routes are unavailable. [Provider auth](strix/config/codex.py) is separate. | Old files may still exist. Removing a reader does not erase prior state or remove intentional third-party traffic. |
+| [Git](strix/interface/utils.py) | HTTPS and SSH-style selectors produced the expected mocked clone invocation and per-run staging. Reusing an existing destination was rejected. Separately, a disposable offline Git 2.52.0 container cloned an empty local fixture over file transport and both commit IDs matched. | The Phase 3 Python test image lacks Git. It cannot verify real remote acquisition. The production controller needs reviewed Git, transport helpers and explicit credentials. Avoid secrets in URLs, which can enter output, saved targets and clone metadata. |
+| [MCP](strix/tools/mcp/loader.py) | [Loader checks](tests/test_mcp_client.py) covered HTTP and stdio definitions, duplicates, malformed entries, missing files, selection and overrides. CLI tests covered explicit config. | No helper launched and no MCP server was contacted. Stdio helpers run with controller authority. Treat definitions and their binaries as trusted. |
+| [Skills](strix/skills/__init__.py) | [Discovery checks](tests/test_skill_dir_extension.py) covered directories, frontmatter parsing, naming, precedence and templates. CLI tests covered explicit selection and resume. | Skill names can survive resume. Use reviewed roots and templates. Directory contents can change between runs. |
+| [Restored permissions](tests/test_boundary_storage.py) | The real resume parser rebuilt binds from the current project grant, ignored synthetic saved source, environment, network and inference overrides, preserved read-only access and rejected a controller-state mount. Other tests rejected changed references, linked or cross-run staging, daemon label mismatches and alternate networks. | Live project and reference grants define the accessible trees. A saved path can select another file inside a granted tree. Bind a narrower tree for finer control. |
+
+[Docker endpoint selection](strix/runtime/docker_connection.py) checks the project and policy labels on reconnect. [The network policy](containers/boundary/network.sh) takes its allowlists from deployment configuration. Saved run data has no mechanism to update that configuration through the resume parser. This does not constrain a malicious process with control of the privileged daemon. The [earlier network observations](containers/boundary/NETWORK.md) are separate from these offline checks. No new internal or public service exceptions were granted.
+
+### Decisions left for review
+
+- Keep controller Git acquisition in place. A later packaging pass should supply Git and the required transport clients and check them against a disposable repository. Moving acquisition to a separate helper would narrow credential exposure and change credential and staging workflows.
+- Keep MCP and skill discovery in place. A dedicated helper boundary or mandatory per-helper approval would change existing automation and is outside this pass.
+- Keep viewer access scoped to the current process and run root. Separate roots per project already limit history. A per-run permission system would change the existing history picker and needs its own review.
+
+Rollback to `06fa7952` removes the viewer safeguards in this pass. The separate compatibility selection passed 133 checks with seven deselections.
+
+## Combined verification
+
+Both Phase 3 controller test variants passed 698 selected checks each against the same Phase 4 source, including the two real public archive samples. Seven viewer CLI or terminal-controller cases were deselected per variant. Six third-party Pydantic warnings per variant. Ruff lint and formatting passed on all 24 changed Python files. The temporary CA image tags and private test directories were removed. BuildKit may retain local layers containing the test-only keys. No shared cache was pruned.
+
+No Strix entrypoint, scan, live model or external integration was run. The controller variants are local test harnesses with read-only source mounts. Full packaging and a separately authorized runtime check are still needed before treating this as a verified deployment.

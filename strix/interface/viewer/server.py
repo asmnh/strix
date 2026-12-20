@@ -166,12 +166,15 @@ def _make_handler(state: _ViewerState) -> type[BaseHTTPRequestHandler]:
 
         def end_headers(self) -> None:
             # The viewer holds controls that act on a click, so no other page may frame it.
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cache-Control", "no-store")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
             super().end_headers()
 
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-            logger.debug("viewer %s - %s", self.address_string(), format % args)
+        def log_message(self, _format: str, *_args: Any) -> None:
+            # BaseHTTPRequestHandler includes the bootstrap query in the request line.
+            logger.debug("viewer request from %s", self.address_string())
 
         def do_GET(self) -> None:
             parts = urlsplit(self.path)
@@ -207,11 +210,21 @@ def _make_handler(state: _ViewerState) -> type[BaseHTTPRequestHandler]:
                 self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "internal error"})
 
         def _read_body(self) -> dict[str, Any]:
-            length = int(self.headers.get("Content-Length") or 0)
+            lengths = self.headers.get_all("Content-Length", [])
+            if (
+                len(lengths) != 1
+                or not lengths[0].isascii()
+                or not lengths[0].isdecimal()
+                or len(lengths[0]) > 6
+            ):
+                return {}
+            length = int(lengths[0])
+            if length > 65536 or self.headers.get("Transfer-Encoding"):
+                return {}
             raw = self.rfile.read(length) if length else b""
             try:
                 body = json.loads(raw or b"{}")
-            except json.JSONDecodeError:
+            except (ValueError, RecursionError):
                 return {}
             return body if isinstance(body, dict) else {}
 
@@ -482,7 +495,7 @@ def _open_browser(url: str) -> None:
     try:
         webbrowser.open(url)
     except Exception:  # noqa: BLE001 - launching the browser is best-effort
-        logger.debug("could not open browser for %s", url, exc_info=True)
+        logger.debug("could not open the viewer browser")
 
 
 __all__ = ["authorized_url", "bundle_dir", "bundle_is_built", "serve"]
