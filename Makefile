@@ -83,7 +83,7 @@ clean:
 
 viewer:
 	@echo "🖥️  Building the local-viewer SPA..."
-	cd strix/interface/viewer/frontend && npm ci && npm run build
+	cd strix/interface/viewer/frontend && npm ci --offline --ignore-scripts && node node_modules/vite/bin/vite.js build
 	@echo "✅ Viewer built to strix/interface/viewer/static/ (commit the changes)."
 
 wheel:
@@ -94,10 +94,10 @@ dev: format lint type-check
 
 tui-build:
 	mkdir -p build/sidecar
-	cd strix/interface/tui && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../../../$(TUI_BINARY) ./cmd/strix-tui
+	cd strix/interface/tui && GOENV=off GOWORK=off GOTOOLCHAIN=local GOPROXY=off GONOPROXY=none GOFLAGS= CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o ../../../$(TUI_BINARY) ./cmd/strix-tui
 
 tui-test:
-	cd strix/interface/tui && go test -race ./...
+	cd strix/interface/tui && GOENV=off GOWORK=off GOTOOLCHAIN=local GOPROXY=off GONOPROXY=none GOFLAGS= go test -mod=readonly -race ./...
 
 tui-lint:
-	cd strix/interface/tui && test -z "$$(gofmt -l .)" && go vet ./...
+	cd strix/interface/tui && test -z "$$(gofmt -l .)" && GOENV=off GOWORK=off GOTOOLCHAIN=local GOPROXY=off GONOPROXY=none GOFLAGS= go vet -mod=readonly ./...

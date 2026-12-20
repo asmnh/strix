@@ -47,7 +47,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# A cold go run can download a toolchain and modules, then compile, before the
+# A cold go run can take time to compile cached modules before the
 # child connects and answers the handshake.
 _GO_RUN_HANDSHAKE_TIMEOUT = 300.0
 
@@ -453,7 +453,7 @@ class GoTuiRuntime:
         # A checkout may also contain a stale wheel/build sidecar. Running the
         # current source is the deterministic development choice.
         if (source / "go.mod").is_file() and shutil.which("go"):
-            return ["go", "run", "./cmd/strix-tui"]
+            return ["go", "run", "-mod=readonly", "-buildvcs=false", "./cmd/strix-tui"]
         packaged = get_strix_resource_path("bin", tui_executable())
         if packaged.is_file():
             return [str(packaged)]
@@ -492,6 +492,14 @@ class GoTuiRuntime:
             command = self.binary_command()
             cwd = str(tui_source_dir()) if command[:2] == ["go", "run"] else None
             if cwd is not None:
+                env.update(
+                    GOENV="off",
+                    GOWORK="off",
+                    GOTOOLCHAIN="local",
+                    GOPROXY="off",
+                    GONOPROXY="none",
+                    GOFLAGS="",
+                )
                 # go run compiles the sidecar when the build cache is cold, so
                 # tell the terminal why nothing is on screen yet.
                 print(

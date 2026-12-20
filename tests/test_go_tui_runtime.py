@@ -110,7 +110,13 @@ def test_binary_command_prefers_current_source_over_packaged_sidecar(
     monkeypatch.setattr(go_tui, "get_strix_resource_path", lambda *_parts: sidecar)
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/go" if name == "go" else None)
 
-    assert GoTuiRuntime.binary_command() == ["go", "run", "./cmd/strix-tui"]
+    assert GoTuiRuntime.binary_command() == [
+        "go",
+        "run",
+        "-mod=readonly",
+        "-buildvcs=false",
+        "./cmd/strix-tui",
+    ]
 
 
 def test_binary_command_reports_missing_sidecar(

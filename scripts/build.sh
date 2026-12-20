@@ -60,7 +60,7 @@ if [ "$OS_NAME" = "windows" ]; then
     TUI_BINARY="${TUI_BINARY}.exe"
 fi
 mkdir -p build/sidecar
-(cd strix/interface/tui && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "../../../$TUI_BINARY" ./cmd/strix-tui)
+(cd strix/interface/tui && GOENV=off GOWORK=off GOTOOLCHAIN=local GOPROXY=off GONOPROXY=none GOFLAGS= CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o "../../../$TUI_BINARY" ./cmd/strix-tui)
 
 echo -e "\n${BLUE}Building binary with PyInstaller...${NC}"
 uv run --locked --offline --no-sync pyinstaller strix.spec --noconfirm
