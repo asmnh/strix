@@ -45,8 +45,8 @@ _LLM_ENV_KEYS = [
     # RuntimeSettings
     "STRIX_IMAGE",
     "STRIX_RUNTIME_BACKEND",
-    # TelemetrySettings
-    "STRIX_TELEMETRY",
+    # RecordingSettings
+    "STRIX_RUN_RECORD_TIMINGS",
     # JSON-object settings
     "LLM_EXTRA_HEADERS",
     "LLM_EXTRA_BODY",

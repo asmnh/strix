@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from strix.telemetry import logging as strix_logging
+from strix import local_logging as strix_logging
 
 
 if TYPE_CHECKING:

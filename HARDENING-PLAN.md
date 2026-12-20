@@ -69,9 +69,9 @@ The [Phase 1C verification record](containers/boundary/NETWORK.md) covers the op
 
 ## Phase 2 — Remove unwanted services without losing local workflows
 
-**D05–D06. Small to medium per pass.** Make three independent changes.
+**D05–D06. Small to medium per pass.** Make three independent changes. See the [verification record](HARDENING-PHASE-2.md) for completed work and limits.
 
-1. **Analytics.** Move local [logging](strix/telemetry/logging.py#L161) and version lookup out of the analytics package. Remove PostHog, Scarf, first-run marker, error/event forwarding, TUI and viewer events, browser beacons, provider attribution and packaging references. Keep local [usage accounting](strix/report/state.py#L229), budget enforcement, reporting, optional timing and the existing [SDK tracing prohibition](strix/config/models.py#L734).
+1. **Analytics.** Move local [logging](strix/local_logging.py#L161) and version lookup out of the analytics package. Remove PostHog, Scarf, first-run marker, error/event forwarding, TUI and viewer events, browser beacons, provider attribution and packaging references. Keep local [usage accounting](strix/report/state.py#L229), budget enforcement, reporting, optional timing and the existing [SDK tracing prohibition](strix/config/models.py#L734).
 2. **Distribution.** Remove [update checks and self-update](strix/interface/update_check.py), public shell installation and implicit runtime replacement of missing sandbox images. Point fork documentation at the local build process when available. Keep operator-requested Git and documentation access independent of application maintenance.
 3. **Strix-hosted features.** Remove platform authentication, identity, billing, source upload, email verification, report relay, marketing and feedback calls. Preserve the viewer's per-process session capability, steering and local history. Replace email-based history gating with access to the authorized local run root. Check [viewer routes](strix/interface/viewer/server.py#L181), browser sources and [shipped static assets](pyproject.toml#L88) together. Preserve TUI, CLI, web search, [MCP configuration](strix/tools/mcp/loader.py#L30), operator-selected skills and remote Git. Document that MCP programs and skill inputs are trusted controller configuration.
 

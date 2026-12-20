@@ -45,7 +45,6 @@ def _launch(
     monkeypatch.setattr(sys, "argv", ["strix", "--target", "https://example.com"])
     monkeypatch.setattr(cli_main, "terminal_attached", lambda: terminal)
     monkeypatch.setattr("strix.interface.cli.run_cli", run_cli)
-    monkeypatch.setattr(cli_main, "report_error", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(cli_main, "_print_error_panel", lambda title, _msg: calls.append(title))
     monkeypatch.setattr(cli_main, "display_completion_message", lambda *_args: None)
     monkeypatch.setattr(cli_main, "setup_console_logging", lambda: None)
@@ -94,7 +93,6 @@ def test_direct_launch_with_a_bad_key_prints_the_panel_and_exits_before_the_tui(
         raise failure
 
     monkeypatch.setattr(cli_main, "warm_up_llm", warm_up_llm)
-    monkeypatch.setattr(cli_main, "report_error", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(
         cli_main,
         "_print_model_connection_error",
@@ -102,7 +100,6 @@ def test_direct_launch_with_a_bad_key_prints_the_panel_and_exits_before_the_tui(
     )
     monkeypatch.setattr(cli_main, "persist_current", lambda: calls.append("persist"))
     monkeypatch.setattr(cli_main, "prepare_run", lambda _args: calls.append("prepare"))
-    monkeypatch.setattr(cli_main, "set_scan_phase", lambda _phase: None)
 
     with pytest.raises(SystemExit) as exit_info:
         cli_main._bootstrap_scan(argparse.Namespace(non_interactive=False, needs_setup=False))
@@ -134,10 +131,7 @@ def test_tui_startup_failure_marks_the_prepared_run_failed(monkeypatch: pytest.M
     monkeypatch.setattr(cli_main, "wait_for_import_warmup", lambda: None)
     monkeypatch.setattr(cli_main, "_bootstrap_scan", lambda _args: calls.append("bootstrap"))
     monkeypatch.setattr(cli_main, "run_tui", run_tui)
-    monkeypatch.setattr(cli_main, "report_error", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(cli_main, "_print_error_panel", lambda *_args: calls.append("panel"))
-    monkeypatch.setattr(cli_main.posthog, "end", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(cli_main.scarf, "end", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(report_state_module, "get_global_report_state", lambda: report_state)
 
     with pytest.raises(SystemExit) as exit_info:
@@ -174,8 +168,6 @@ def test_no_terminal_fallback_keeps_the_fail_on_gate(monkeypatch: pytest.MonkeyP
         run_name="run",
         fail_on="high",
     )
-    monkeypatch.setattr(cli_main.posthog, "end", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(cli_main.scarf, "end", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(report_state_module, "get_global_report_state", lambda: report_state)
 
     with pytest.raises(SystemExit) as exit_info:
@@ -193,7 +185,6 @@ def test_no_terminal_without_a_target_stops_with_the_headless_hint(
         non_interactive=False, needs_setup=True, resume_picker=False, run_name=None, fail_on=None
     )
     monkeypatch.setattr(cli_main, "terminal_attached", lambda: False)
-    monkeypatch.setattr(cli_main, "report_error", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(
         cli_main, "_print_error_panel", lambda title, msg: panels.append((title, msg))
     )
@@ -272,12 +263,9 @@ def test_tui_process_dying_after_startup_prints_a_panel_instead_of_a_traceback(
     monkeypatch.setattr(cli_main, "wait_for_import_warmup", lambda: None)
     monkeypatch.setattr(cli_main, "_bootstrap_scan", lambda _args: calls.append("bootstrap"))
     monkeypatch.setattr(cli_main, "run_tui", run_tui)
-    monkeypatch.setattr(cli_main, "report_error", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(
         cli_main, "_print_error_panel", lambda title, msg: panels.append((title, msg))
     )
-    monkeypatch.setattr(cli_main.posthog, "end", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(cli_main.scarf, "end", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(report_state_module, "get_global_report_state", lambda: report_state)
 
     with pytest.raises(SystemExit) as exit_info:

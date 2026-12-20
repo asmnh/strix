@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { SIGNUP_URL, ctaUrl, trackCta } from "@/lib/cta";
+import { SIGNUP_URL } from "@/lib/cta";
 
 /**
  * Lightweight hover tooltip. Wraps a trigger and reveals `text` above it on
@@ -64,10 +64,9 @@ export function ProInlineCta({
   return (
     <Tooltip text={desc}>
       <a
-        href={ctaUrl(href, slug)}
+        href={href}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={() => trackCta(slug, surface)}
         className={
           primary
             ? "group inline-flex items-center gap-2 rounded-lg border border-white bg-white px-3 py-2 text-sm font-semibold text-black transition-colors hover:bg-[#e5e5e5]"

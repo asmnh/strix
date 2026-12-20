@@ -12,7 +12,6 @@ import { LuGitPullRequestArrow } from "react-icons/lu";
 import { VscExtensions } from "react-icons/vsc";
 import { IoChatbubblesOutline } from "react-icons/io5";
 import { cn } from "@/lib/utils";
-import { ctaUrl, trackCta } from "@/lib/cta";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import type { McpConnectionStatus } from "@/data/serverSource";
 import type { View } from "@/App";
@@ -90,10 +89,7 @@ export default function Sidebar({
   const [upgradeFeature, setUpgradeFeature] = useState<string | null>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
-  // Open the upgrade dialog for a platform feature, recording which feature
-  // drove the open (the dialog's own CTAs track the deeper conversion).
   const openUpgrade = (slug: string, description: string) => {
-    trackCta(slug, "sidebar");
     setUpgradeFeature(description);
   };
 
@@ -192,10 +188,9 @@ export default function Sidebar({
           <div className="flex flex-row py-1 px-2">
             <div className="flex h-10 w-full flex-row items-center">
               <a
-                href={ctaUrl("https://app.strix.ai", "logo")}
+                href={"https://app.strix.ai"}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => trackCta("logo", "sidebar")}
                 className="flex flex-1 flex-row items-center gap-2 rounded-md py-2 pl-2.5 pr-1 min-w-0 transition-colors hover:bg-[rgba(255,255,255,0.06)]"
                 title="Open Strix Cloud"
               >
@@ -213,10 +208,9 @@ export default function Sidebar({
                 </span>
               </a>
               <a
-                href={ctaUrl("https://app.strix.ai", "logo")}
+                href={"https://app.strix.ai"}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => trackCta("logo", "sidebar")}
                 className="flex flex-none items-center rounded-md px-1.5 py-2 transition-colors hover:bg-[rgba(255,255,255,0.06)]"
                 aria-label="Open Strix Cloud"
               >

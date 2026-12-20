@@ -8,7 +8,6 @@ import {
 } from "react";
 import { ArrowUp, ChevronDown, ChevronUp, Loader2, Sparkles } from "lucide-react";
 import { steerAgent, type TranscriptAgent } from "@/data/serverSource";
-import { track } from "@/lib/cta";
 import { cn } from "@/lib/utils";
 
 const ROOT_TARGET_VALUE = "__root__";
@@ -129,7 +128,6 @@ export function ScanPromptComposer({
     if (res.ok) {
       setValue("");
       setFeedback(`Sent to ${name}`);
-      track("agent_steered");
     } else if (res.error === "not_delivered") {
       setFeedback("Could not reach that agent (it may have finished).");
     } else {
