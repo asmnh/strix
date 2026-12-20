@@ -7,6 +7,8 @@ Configure Strix using environment variables or a config file.
 
 ## LLM Configuration
 
+This fork defaults to private inference. It requires a private HTTP(S) base and the native compatible transport with a bare or `openai/` model name. Hosted adapter examples on these pages require hosted permission. Keys and persisted settings cannot grant permission. The `--inference-mode` launch flag takes precedence over the controller build for one invocation.
+
 <ParamField path="STRIX_LLM" type="string" required>
   Model name in LiteLLM format (e.g., `openrouter/z-ai/glm-5.3`, `openai/gpt-6.1-sol`).
 </ParamField>

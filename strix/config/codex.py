@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 import requests
 
+from strix.config.inference import require_hosted
 from strix.utils.secret_files import write_secret_text
 
 
@@ -216,6 +217,7 @@ def _first(query: dict[str, list[str]], key: str) -> str | None:
 
 
 def _post_form(payload: dict[str, str]) -> dict[str, Any]:
+    require_hosted()
     detail = ""
     try:
         with requests.post(
@@ -223,6 +225,7 @@ def _post_form(payload: dict[str, str]) -> dict[str, Any]:
             data=payload,
             headers={"Accept": "application/json"},
             timeout=_TOKEN_TIMEOUT,
+            allow_redirects=False,
         ) as response:
             status_code = response.status_code
             body = response.content
@@ -325,6 +328,7 @@ def _near_expiry(record: dict[str, Any]) -> bool:
 def get_valid_token() -> tuple[str, str]:
     """Return ``(access_token, account_id)``, refreshing under the cross-process
     guard if near expiry."""
+    require_hosted()
     record = read_record()
     if record is None:
         raise CodexAuthError("not_authenticated", "not signed in; run: strix auth login")

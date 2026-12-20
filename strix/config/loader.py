@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Union, get_args, get_origin
 
 from pydantic import AliasChoices, BaseModel
 
+from strix.config.inference import InferenceError
 from strix.config.settings import LlmSettings, Settings
 from strix.utils.secret_files import write_secret_text
 
@@ -59,6 +60,17 @@ def apply_config_override(path: Path) -> None:
     _override = path
     _cached = None
     logger.info("config override applied: %s", path)
+
+
+def check_inference_aliases() -> None:
+    """Reject ambiguous base URLs within a single source, preserving env precedence."""
+    aliases = {key.upper() for key in _aliases_for(LlmSettings.model_fields["api_base"])}
+    bases = {value for key, value in os.environ.items() if key.upper() in aliases}
+    if not bases:
+        saved = _read_env_block(_override or _DEFAULT_PATH)
+        bases = {str(saved[key]) for key in aliases if key in saved}
+    if len(bases) > 1:
+        raise InferenceError("Conflicting model base aliases. Set a single API base.")
 
 
 def persist_current() -> None:

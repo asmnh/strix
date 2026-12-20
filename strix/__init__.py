@@ -1,4 +1,7 @@
 import os
 
-# LiteLLM runs python-dotenv's load_dotenv() when imported, unless LITELLM_MODE is set to "PRODUCTION"
+
+# Prevent LiteLLM from automatically reading dotenv files in production.
 os.environ.setdefault("LITELLM_MODE", "PRODUCTION")
+# Model capability lookups must not fetch a mutable catalog at import time.
+os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"

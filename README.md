@@ -17,7 +17,7 @@ The CLI, TUI, browser viewer, proxy, web search, remote Git, MCP and skills stay
 Read the [roadmap](HARDENING.md), [implementation plan](HARDENING-PLAN.md) and [Phase 0 baseline](HARDENING-BASELINE.md) for the decisions, current behavior and remaining checks.
 
 > [!IMPORTANT]
-> **Hardening is in progress.** [Phase 1A](containers/boundary/README.md) verified the dedicated Docker connection in a disconnected fixture. The full application remains unverified. The [Phase 2 checks](HARDENING-PHASE-2.md) cover individual components. Hosted model support and intentional external integrations remain available.
+> **Hardening is in progress.** [Phase 1A](containers/boundary/README.md) verified the dedicated Docker connection in a disconnected fixture. The full application remains unverified. The [Phase 2 checks](HARDENING-PHASE-2.md) cover individual components. [Phase 3](HARDENING-PHASE-3.md) defaults to private inference. External integrations remain available.
 
 ---
 
@@ -165,28 +165,9 @@ strix -n --target https://your-app.com
 
 ### Configuration
 
-```bash
-export STRIX_LLM="vercel_ai_gateway/zai/glm-5.3"   # Vercel AI Gateway
-# export STRIX_LLM="openrouter/z-ai/glm-5.3"       # OpenRouter
-export LLM_API_KEY="your-api-key"
+The standard controller requires an explicit private model endpoint and a compatible model name. Review the [inference rules and verification record](HARDENING-PHASE-3.md) before selecting a provider. The optional `--inference-mode private|hosted` flag overrides the controller build for a single invocation, including a resume. Hosted inference and provider login require hosted permission. The login command accepts the flag after `auth login`.
 
-# Optional
-export LLM_API_BASE="your-api-base-url"  # if using a local model, e.g. Ollama, LMStudio
-```
-
-> [!NOTE]
-> Strix automatically saves your configuration to `~/.strix/cli-config.json`, so you don't have to re-enter it on every run.
-> See the [configuration reference](https://docs.strix.ai/advanced/configuration) for every environment variable.
-
-#### Sign in with a ChatGPT subscription
-
-Instead of a metered API key, you can run Strix on your ChatGPT Plus/Pro subscription:
-
-```bash
-strix auth login chatgpt             # sign in with your ChatGPT account
-export STRIX_LLM="chatgpt/gpt-5.4"   # chatgpt/<model> runs on the subscription
-strix auth status                    # show the active sign-in, or logout to forget it
-```
+The CLI and TUI automatically save recognized settings, including keys and extra headers, in the controller's `~/.strix/cli-config.json` or the selected configuration file. This is sensitive plaintext. The launch permission is separate and is never saved as a preference.
 
 #### Connect your own MCP servers
 

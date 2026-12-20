@@ -29,6 +29,7 @@ services:
     environment:
       STRIX_VIEWER_PORT: "${STRIX_VIEWER_PORT:-18983}"
       STRIX_NETWORK_POLICY: "1"
+      STRIX_GATEWAY_IPV4: ${STRIX_GATEWAY_IPV4:?Confirm the OrbStack host.docker.internal IPv4}
 networks:
   outside:
     driver: bridge

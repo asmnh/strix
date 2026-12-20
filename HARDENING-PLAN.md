@@ -81,6 +81,8 @@ The [Phase 1C verification record](containers/boundary/NETWORK.md) covers the op
 
 ### 3A. Build default and per-launch inference choice
 
+See the [implementation and verification record](HARDENING-PHASE-3.md) for effective defaults, transport limits and test scope.
+
 **D04. Separate medium pass.** The operator supplies and manages the private model service. No changes to model weights, reasoning, prompts or offensive tools are proposed. A local endpoint may speak a hosted provider's API dialect. Classify the effective destination independently of the provider label.
 
 - Review [configuration aliases](strix/config/settings.py#L44), [model setup](strix/config/models.py#L734), child and effort models, summarization, deduplication, optional approval model and preflight. Validate before any model request or provider login.
@@ -90,7 +92,7 @@ The [Phase 1C verification record](containers/boundary/NETWORK.md) covers the op
 
 **Check.** Verify a private API-compatible dummy service, missing settings, redirects, provider failure, conflicting aliases and each optional route. For each build, test omitted, private and hosted launch values with two mock services. Verify that restarting and resuming without the flag restores the build default. Check CLI and TUI parity.
 
-### Persistence inventory
+### 3B. Persistence inventory
 
 **D07. Preserve the existing persistence mechanisms for retained features.** The baseline has several distinct forms of persistence. Paths below are relative to the controller's home or working directory. This inventory comes from source inspection, without reading any personal configuration.
 

@@ -112,6 +112,7 @@ def test_resume_restores_a_target_less_workspace_mount(
             "local_sources": [],
             "workspace_mount": str(work),
             "instruction": "audit the auth flow",
+            "inference_mode": "hosted",
             "scan_mode": "deep",
         },
     )
@@ -119,6 +120,7 @@ def test_resume_restores_a_target_less_workspace_mount(
 
     args = cli_main.parse_arguments()
 
+    assert args.inference_mode is None
     # Still genuinely target-less, and the workspace is mounted again.
     assert args.targets_info == []
     assert args.workspace_mount == str(work)

@@ -102,5 +102,6 @@ def test_login_accepts_provider_aliases(provider: str, monkeypatch: pytest.Monke
     monkeypatch.setattr(auth_cli, "_run_oauth_flow", _fake_flow)
     monkeypatch.setattr(codex, "save_record", lambda _record: None)
 
-    assert auth_cli.run_auth(["login", provider]) == 0
+    monkeypatch.setattr(auth_cli.inference, "_mode", "private")
+    assert auth_cli.run_auth(["login", provider, "--inference-mode", "hosted"]) == 0
     assert reached["flow"] is True

@@ -4,6 +4,10 @@ ARG DIND_IMAGE
 ARG CONTROLLER_BASE
 FROM ${DIND_IMAGE} AS tools
 FROM ${CONTROLLER_BASE}
+# A build decision, never an inherited environment setting or credential.
+ARG INFERENCE_MODE=private
+COPY --chmod=0444 mode-${INFERENCE_MODE} /etc/strix-inference-mode
+LABEL io.strix.inference-default="${INFERENCE_MODE}"
 COPY --from=tools /usr/local/bin/docker /usr/local/bin/docker
 COPY check_boundary.py /opt/strix-boundary/check_boundary.py
 USER 65532:65532

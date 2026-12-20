@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
+
 from strix.config import loader
 from strix.config.settings import DedupeSettings
 from strix.report.dedupe import _dedupe_model_settings, resolve_dedupe_model
@@ -13,8 +15,6 @@ from strix.report.dedupe import _dedupe_model_settings, resolve_dedupe_model
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
-
 
 def _unwrap(model: object) -> object:
     while hasattr(model, "_inner"):
@@ -22,6 +22,7 @@ def _unwrap(model: object) -> object:
     return model
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_dedupe_key_bound_to_model_client_not_global_env() -> None:
     dedupe = DedupeSettings(STRIX_DEDUPE_MODEL="deepseek/cheap", DEDUPE_LLM_API_KEY="dedupe-key")
     model = _unwrap(resolve_dedupe_model(dedupe, "deepseek/cheap"))
@@ -43,6 +44,7 @@ def test_dedupe_settings_carry_no_request_credentials() -> None:
     assert "api_base" not in (settings.extra_args or {})
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_dedupe_endpoint_bound_to_model_client() -> None:
     dedupe = DedupeSettings(
         STRIX_DEDUPE_MODEL="openai/cheap",
@@ -55,6 +57,7 @@ def test_dedupe_endpoint_bound_to_model_client() -> None:
     assert str(client.base_url).startswith("https://dedupe.example/v1")
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_dedupe_without_credentials_uses_default_provider() -> None:
     dedupe = DedupeSettings(STRIX_DEDUPE_MODEL="deepseek/cheap")
     model = _unwrap(resolve_dedupe_model(dedupe, "deepseek/cheap"))

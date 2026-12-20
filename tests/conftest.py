@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from strix.config import inference
 from strix.interface.tui import approval_history
 
 
@@ -51,3 +52,9 @@ def _isolate_approval_history(
     monkeypatch.setattr(
         approval_history, "HISTORY_DIR", tmp_path_factory.mktemp("approval-history")
     )
+
+
+@pytest.fixture
+def hosted_inference(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Opt in only for tests exercising hosted adapters with dummy credentials."""
+    monkeypatch.setattr(inference, "_mode", "hosted")

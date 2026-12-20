@@ -20,7 +20,7 @@ The initial environment is macOS with OrbStack and a dedicated Docker-in-Docker 
 | D04 | Support private and hosted inference builds. An explicit launch flag overrides the build default for one run. | Standard builds default to private. Display the effective mode before preflight. Never inherit a launch override from history. |
 | D05 | Delete first-party analytics, update checks, self-update and upstream installer entry points. | Preserve local reporting, usage and budgets. |
 | D06 | Retain web search, MCP and skills discovery, Git acquisition, viewer, TUI and CLI. Remove Strix Cloud, platform accounts, email verification, report relay and feedback. | Preserve viewer-local authorization and distinguish model-provider authentication from Strix accounts. |
-| D07 | Preserve inspectable CLI settings and automatic persistence, provider authentication, MCP discovery, run history and approval records. Use named Docker volumes for staged project inputs. | Keep controller-only files separate from the target. See the [persistence inventory](HARDENING-PLAN.md#persistence-inventory) for file mount constraints. |
+| D07 | Preserve inspectable CLI settings and automatic persistence, provider authentication, MCP discovery, run history and approval records. Use named Docker volumes for staged project inputs. | Keep controller-only files separate from the target. See the [persistence inventory](HARDENING-PLAN.md#3b-persistence-inventory) for file mount constraints. |
 | D08 | Keep writable source and resume. | Restored state must fit current grants. Include working copies and staged inputs that need to survive recreation. |
 | D09 | Keep build-time CA generation in the locally built sandbox image. Never push the image or its build cache. | Containers using that image share its key. Keep trust inside the sandbox and record local provenance. |
 | D10 | Add inexpensive, configurable safeguards against runaway resource use. | Preserve existing workflows and measure compatibility before choosing defaults. |
@@ -34,7 +34,7 @@ The initial environment is macOS with OrbStack and a dedicated Docker-in-Docker 
 | 0 | Baseline and local build inventory | Retained workflows, trust assumptions and rollback |
 | 1 | OrbStack and DinD design | Mounts, ports, controller state, network policy and limits of isolation |
 | 2 | [Removal of analytics, updates and Strix services](HARDENING-PHASE-2.md) | Component checks passed. End-to-end traffic verification remains pending. |
-| 3 | Build and launch inference choices, persistence | Explicit overrides, credential reuse, durable resume |
+| 3 | [Build and launch inference choices, persistence](HARDENING-PHASE-3.md) | Explicit overrides, credential reuse, durable resume |
 | 4 | Independent compatibility-sensitive passes | Proxy key lifecycle, resource guards and integration regressions |
 | 5 | Local artifact maintenance | Pinning, update lag, manual exceptions and offline rebuild inputs |
 | 6 | Optional independent isolation checks | Evidence and limitations for the configuration actually tested |

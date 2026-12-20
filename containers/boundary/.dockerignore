@@ -1,3 +1,5 @@
 *
 !Dockerfile.controller
 !check_boundary.py
+!mode-private
+!mode-hosted

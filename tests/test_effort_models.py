@@ -123,6 +123,7 @@ def test_an_effort_model_on_the_same_provider_is_accepted(main: str, other: str)
         ("openai/my-private-model", None, OpenAIChatCompletionsModel),
     ],
 )
+@pytest.mark.usefixtures("hosted_inference")
 def test_an_effort_models_client_and_tools_use_its_own_api_route(
     monkeypatch: pytest.MonkeyPatch, name: str, api_type: Any, expected: type
 ) -> None:
@@ -423,6 +424,7 @@ def test_a_resumed_scan_keeps_charging_an_unpriced_effort_model(
 # --- preflight -------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("hosted_inference")
 def test_each_effort_model_is_checked_once_before_the_scan(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

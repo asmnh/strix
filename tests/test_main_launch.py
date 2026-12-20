@@ -49,6 +49,8 @@ def _launch(
     monkeypatch.setattr(cli_main, "display_completion_message", lambda *_args: None)
     monkeypatch.setattr(cli_main, "setup_console_logging", lambda: None)
     monkeypatch.setattr(cli_main, "start_import_warmup", lambda: None)
+    args.inference_mode = ["hosted"]
+    monkeypatch.setattr(cli_main.inference, "_mode", "private")
     monkeypatch.setattr(cli_main, "parse_arguments", lambda: args)
     monkeypatch.setattr(cli_main, "check_docker_installed", lambda: None)
     monkeypatch.setattr(cli_main, "require_local_image", lambda: None)
@@ -119,6 +121,8 @@ def test_tui_startup_failure_marks_the_prepared_run_failed(monkeypatch: pytest.M
     monkeypatch.setattr(cli_main, "terminal_attached", lambda: True)
     monkeypatch.setattr(cli_main, "setup_console_logging", lambda: None)
     monkeypatch.setattr(cli_main, "start_import_warmup", lambda: None)
+    args.inference_mode = ["hosted"]
+    monkeypatch.setattr(cli_main.inference, "_mode", "private")
     monkeypatch.setattr(cli_main, "parse_arguments", lambda: args)
     monkeypatch.setattr(cli_main, "check_docker_installed", lambda: None)
     monkeypatch.setattr(cli_main, "require_local_image", lambda: None)
@@ -249,6 +253,8 @@ def test_tui_process_dying_after_startup_prints_a_panel_instead_of_a_traceback(
     monkeypatch.setattr(cli_main, "terminal_attached", lambda: True)
     monkeypatch.setattr(cli_main, "setup_console_logging", lambda: None)
     monkeypatch.setattr(cli_main, "start_import_warmup", lambda: None)
+    args.inference_mode = ["hosted"]
+    monkeypatch.setattr(cli_main.inference, "_mode", "private")
     monkeypatch.setattr(cli_main, "parse_arguments", lambda: args)
     monkeypatch.setattr(cli_main, "check_docker_installed", lambda: None)
     monkeypatch.setattr(cli_main, "require_local_image", lambda: None)
