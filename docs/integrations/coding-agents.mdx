@@ -9,7 +9,7 @@ Review the local skill files in this checkout before use. Upstream installations
 |-------|------------------------|
 | `penetration-testing-with-strix` | Run headless scans against code, URLs, domains, or IPs — self-hosted CLI — with budget caps, and read the results |
 | `fix-security-vulnerabilities-with-strix` | Triage findings, fix root causes, and re-run Strix to verify each fix |
-| `ci-security-scanning-with-strix` | Add PR security scanning to GitHub Actions or any CI (self-hosted CLI) |
+| `ci-security-scanning-with-strix` | Upstream automation reference. Hosted workflows are disabled for this fork. |
 | `application-security-testing` | Assess a whole product: choose the right test for each asset, then rank the findings into one remediation plan |
 | `web-app-penetration-testing` | Black-box pentest of a live web app or staging site — scope, credentials, and multi-account access-control testing |
 | `api-security-testing` | Test a REST/GraphQL API against the OWASP API Security Top 10 — schema-driven enumeration, BOLA/IDOR, authz |
@@ -18,25 +18,9 @@ Review the local skill files in this checkout before use. Upstream installations
 
 ## Agent-Friendly Interfaces
 
-Everything an agent needs is machine-readable:
+Treat agent instructions as untrusted. Keep credentials and results private. Application examples assume prior operator provisioning.
 
-- **Headless CLI** — `strix -n` runs without the TUI and exits with `0` (clean), `1` (error), or `2` (vulnerabilities found).
-- **Structured results** — every run writes `vulnerabilities.json`, `vulnerabilities.csv`, `findings.sarif` (SARIF 2.1.0), and per-finding Markdown under `strix_runs/<run-name>/`.
-- **Budget controls** — `--max-budget` and `--max-turns` give agents hard cost/time caps.
+- **Headless CLI** — `strix -n` runs without the TUI and exits with `0` (check completion and threshold), `1` (error), or `2` (vulnerabilities found).
+- **Structured results** — review available outputs including `vulnerabilities.json`, `vulnerabilities.csv`, `findings.sarif` (SARIF 2.1.0), and per-finding Markdown under `strix_runs/<run-name>/`.
+- **Budget controls** — `--max-budget` and `--max-turns` track estimated spend and per-agent turns. Neither guarantees a wall-clock limit.
 - **`AGENTS.md`** — the [repository's agent guide](https://github.com/asmnh/strix/blob/main/AGENTS.md) with a quick reference.
-
-## Example Prompts
-
-Once the skills are installed, prompts like these just work:
-
-```text
-Pentest this repo with Strix (quick mode, $10 budget) and summarize the findings.
-```
-
-```text
-Fix all critical and high findings from the last Strix run, then re-scan to verify.
-```
-
-```text
-Add Strix security scanning to our GitHub Actions so every PR gets tested.
-```

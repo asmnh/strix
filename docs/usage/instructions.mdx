@@ -3,7 +3,7 @@ title: "Custom Instructions"
 description: "Guide Strix with custom testing instructions"
 ---
 
-Use instructions to provide context, credentials, or focus areas for your scan.
+Instructions can enter model requests, command history and saved run data. Treat any credential examples as placeholders. Keep real secrets out of instructions. Use separate, scoped identities and inspect the active provider and history policy first.
 
 ## Inline Instructions
 
@@ -91,6 +91,8 @@ strix --target https://api.example.com \
 
 ## Workspace files
 
+In dedicated mode select source files under the explicitly granted project or references directory. Uploaded files count toward `STRIX_WORKSPACE_MAX_BYTES` (64 MiB by default). Granting a writable project separately still allows direct edits to the original tree.
+
 Instructions become part of the prompt. To give Strix a file to work with, such
 as a wordlist, an API specification, or notes, use `--workspace-file`. Strix
 places the file into the sandbox workspace before the scan starts.
@@ -121,8 +123,7 @@ Rules that apply to every workspace file:
 - Two files cannot claim the same destination.
 
 <Note>
-A workspace file is data for the agent to use. It is not a scan target, and its
-contents do not change the instructions.
+A workspace file does not itself declare a target. Its contents can still influence an agent that reads it. Review files before sharing them.
 </Note>
 
 <Warning>

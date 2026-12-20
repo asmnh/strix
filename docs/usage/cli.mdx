@@ -3,6 +3,8 @@ title: "CLI Reference"
 description: "Command-line options for Strix"
 ---
 
+The examples assume an already provisioned application. The [Compose quickstart](/quickstart) runs only the identity check. Direct invocation on the Mac can use the workstation Docker engine.
+
 ## Basic Usage
 
 ```bash
@@ -23,7 +25,7 @@ strix (--target <target> | --target-list <path>) [options]
   When the target is an API spec, Strix copies it into the agent's workspace and authorizes the base URLs it declares (including those resolved from a Postman environment) as in-scope hosts - so the agent reads the contract and tests the full declared surface instead of discovering endpoints by crawling. Pair the spec with the deployed base URL (e.g. `--target ./openapi.yaml --target https://api.example.com`) so the agent has a reachable host to attack.
 
   <Note>
-    A local directory is mounted into the sandbox live and **writable**, so the agent edits your real files (`.git` excepted). Commit or stash first.
+    In dedicated mode local sources require an explicit project grant, read-only by default. A writable grant can immediately change or delete original files. Native installations can mount local sources writable. Use a disposable checkout and review outputs.
   </Note>
 
   <Note>
@@ -36,7 +38,7 @@ strix (--target <target> | --target-list <path>) [options]
 </ParamField>
 
 <ParamField path="--instruction" type="string">
-  Custom instructions for the scan. Use for credentials, focus areas, or specific testing approaches.
+  Custom instructions can persist in shell history and run data and reach model providers. Keep real credentials out of these arguments.
 </ParamField>
 
 <ParamField path="--instruction-file" type="string">
@@ -91,7 +93,7 @@ strix (--target <target> | --target-list <path>) [options]
 </ParamField>
 
 <ParamField path="--config" type="string">
-  Path to a custom config file (JSON) to use instead of `~/.strix/cli-config.json`.
+  Select a JSON file in the active private settings directory in dedicated mode. Autosaved settings can include credentials. See [configuration](/advanced/configuration).
 </ParamField>
 
 <ParamField path="--max-budget" type="number">
@@ -146,6 +148,16 @@ strix (--target <target> | --target-list <path>) [options]
 
   Must be greater than `0`.
 </ParamField>
+
+## History and recovery
+
+Dedicated history lives under `/var/lib/strix/state/strix_runs`. Native history uses `./strix_runs`. Retain the matching staging volume as well as state.
+
+<ParamField path="--resume" type="string">
+  Restore a named run using current grants. Omit the name only for the interactive picker. Fresh targets cannot be combined with resume. Review model permission and restore missing inputs before retrying.
+</ParamField>
+
+A zero dollar estimate can mean missing prices. Limits and cancellation notices are local. Verify cleanup independently and inspect `run.json` for completion even after a zero exit status.
 
 ## Examples
 

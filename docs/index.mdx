@@ -1,9 +1,9 @@
 ---
 title: "Introduction"
-description: "Open-source AI hackers to secure your apps"
+description: "Self-hosted Strix with private inference by default"
 ---
 
-Strix are autonomous AI agents that act like real hackers—they run your code dynamically, find vulnerabilities, and validate them with proof-of-concepts. Built for developers and security teams who need fast, accurate security testing without the overhead of manual pentesting or the false positives of static analysis tools.
+Start with the [operator manual](https://github.com/asmnh/strix/blob/main/docs/README.md). The Compose profile verifies a dedicated Docker daemon. It exits after the check. The CLI, TUI and viewer require separate local provisioning. Private inference does not disable external services or public traffic.
 
 <Frame>
   <img src="/images/screenshot.png" alt="Strix Demo" />
@@ -11,7 +11,7 @@ Strix are autonomous AI agents that act like real hackers—they run your code d
 
 <CardGroup cols={2}>
   <Card title="Quick Start" icon="rocket" href="/quickstart">
-    Install and run your first scan in minutes.
+    Verify the disconnected boundary and remove the disposable project.
   </Card>
   <Card title="CLI Reference" icon="terminal" href="/usage/cli">
     Learn all command-line options.
@@ -19,8 +19,8 @@ Strix are autonomous AI agents that act like real hackers—they run your code d
   <Card title="Tools" icon="wrench" href="/tools/overview">
     Explore the security testing toolkit.
   </Card>
-  <Card title="GitHub Actions" icon="github" href="/integrations/github-actions">
-    Integrate into your CI/CD pipeline.
+  <Card title="Private inference" icon="lock" href="/llm-providers/local">
+    Check endpoint selection and credential handling.
   </Card>
 </CardGroup>
 
@@ -29,7 +29,7 @@ Strix are autonomous AI agents that act like real hackers—they run your code d
 - **Application Security Testing** — Detect and validate critical vulnerabilities in your applications
 - **Rapid Penetration Testing** — Get penetration tests done in hours, not weeks
 - **Bug Bounty Automation** — Automate research and generate PoCs for faster reporting
-- **CI/CD Integration** — Block vulnerabilities before they reach production
+- **Local review** — Inspect saved results and budget status. GitHub Actions is disabled.
 
 ## Key Capabilities
 
@@ -71,43 +71,6 @@ Strix uses a graph of specialized agents for comprehensive security testing:
 - **Scalable Testing** — Parallel execution for fast comprehensive coverage
 - **Dynamic Coordination** — Agents collaborate and share discoveries
 
-## Quick Example
+## Fork maintenance
 
-<CodeGroup>
-```bash Vercel AI Gateway
-# Requires the reviewed local build and an existing local sandbox image
-
-# Configure
-export STRIX_LLM="vercel_ai_gateway/zai/glm-5.3"
-export LLM_API_KEY="your-api-key"
-
-# Scan
-strix --target ./your-app
-```
-
-```bash OpenRouter
-# Requires the reviewed local build and an existing local sandbox image
-
-# Configure
-export STRIX_LLM="openrouter/z-ai/glm-5.3"
-export LLM_API_KEY="your-api-key"
-
-# Scan
-strix --target ./your-app
-```
-</CodeGroup>
-
-## Community
-
-<CardGroup cols={2}>
-  <Card title="Discord" icon="discord" href="https://discord.gg/strix-ai">
-    Join the community for help and discussion.
-  </Card>
-  <Card title="GitHub" icon="github" href="https://github.com/usestrix/strix">
-    Star the repo and contribute.
-  </Card>
-</CardGroup>
-
-<Warning>
-Only test applications you own or have explicit permission to test.
-</Warning>
+Read the [local build notes](/contributing) and [operator review](https://github.com/asmnh/strix/blob/main/HARDENING-REVIEW.md) before changing pinned inputs.

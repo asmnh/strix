@@ -3,52 +3,11 @@ title: "Overview"
 description: "Configure your AI model for Strix"
 ---
 
-Strix uses [LiteLLM](https://docs.litellm.ai/docs/providers) for model compatibility, supporting 100+ LLM providers.
+Start with [private models](/llm-providers/local). Standard builds require an explicit compatible private base. Hosted adapters require a deliberate hosted build or `--inference-mode hosted` for that invocation. Provider authentication is independent of the removed Strix accounts. Resume never restores an old launch override.
 
-## Configuration
+## Optional hosted providers
 
-Set your model and API key:
-
-| Model                 | Provider                  | Configuration                    |
-| --------------------- | ------------------------- | -------------------------------- |
-| GLM-5.3 (recommended) | Vercel AI Gateway         | `vercel_ai_gateway/zai/glm-5.3`  |
-| GLM-5.3 (recommended) | OpenRouter                | `openrouter/z-ai/glm-5.3`        |
-| GPT-6.1 Sol           | OpenAI                    | `openai/gpt-6.1-sol`             |
-| Claude Opus 5.5       | Anthropic                 | `anthropic/claude-opus-5-5`      |
-| Claude Sonnet 5.5     | Anthropic                 | `anthropic/claude-sonnet-5-5`    |
-| Gemini 4 Argon        | Google Vertex             | `vertex_ai/gemini-4-argon`       |
-| DeepSeek V4.1 Flash   | DeepSeek                  | `deepseek/deepseek-flash`        |
-| DeepSeek V4 Pro       | DeepSeek                  | `deepseek/deepseek-v4-pro`       |
-| Kimi K3.1 Pro         | Moonshot                  | `moonshot/kimi-k3.1-pro`         |
-
-<Note>
-Frontier OpenAI, Anthropic and Gemini models need a cyber access program for security testing: [Daybreak](https://openai.com/daybreak/) for OpenAI, the [Cyber Verification Program](https://support.claude.com/en/articles/14604842-cyber-verification-program) for Anthropic, and the [Fairwind Program](https://deepmind.google/fairwind-program/) for Gemini.
-</Note>
-
-<CodeGroup>
-```bash Vercel AI Gateway
-export STRIX_LLM="vercel_ai_gateway/zai/glm-5.3"
-export LLM_API_KEY="your-api-key"
-```
-
-```bash OpenRouter
-export STRIX_LLM="openrouter/z-ai/glm-5.3"
-export LLM_API_KEY="your-api-key"
-```
-</CodeGroup>
-
-## Local Models
-
-Run models locally with [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), or any OpenAI-compatible server:
-
-```bash
-export STRIX_LLM="ollama/llama4"
-export LLM_API_BASE="http://localhost:11434"
-```
-
-See the [Local Models guide](/llm-providers/local) for setup instructions and recommended models.
-
-## Provider Guides
+These pages retain upstream adapter examples. Verify model availability, terms and data handling before any use. Do not put keys in a shared shell, project, report or issue. A private endpoint is the default for this fork.
 
 <CardGroup cols={2}>
   <Card title="OpenAI" href="/llm-providers/openai">
@@ -73,19 +32,6 @@ See the [Local Models guide](/llm-providers/local) for setup instructions and re
     GPT-5.4 via Azure.
   </Card>
   <Card title="Local Models" href="/llm-providers/local">
-    Llama 4, Mistral, and self-hosted models.
+    Check private model routing and compatible endpoints.
   </Card>
 </CardGroup>
-
-## Model Format
-
-Use LiteLLM's `provider/model-name` format:
-
-```
-openrouter/z-ai/glm-5.3
-openai/gpt-6.1-sol
-anthropic/claude-sonnet-5-5
-vertex_ai/gemini-4-argon
-bedrock/us.anthropic.claude-sonnet-5-5
-ollama/llama4
-```

@@ -10,7 +10,7 @@ Configure Strix using environment variables or a config file.
 This fork defaults to private inference. It requires a private HTTP(S) base and the native compatible transport with a bare or `openai/` model name. Hosted adapter examples on these pages require hosted permission. Keys and persisted settings cannot grant permission. The `--inference-mode` launch flag takes precedence over the controller build for one invocation.
 
 <ParamField path="STRIX_LLM" type="string" required>
-  Model name in LiteLLM format (e.g., `openrouter/z-ai/glm-5.3`, `openai/gpt-6.1-sol`).
+  Private mode accepts a bare name or `openai/` model with an explicit compatible base. The adapter examples below require hosted permission.
 </ParamField>
 
 <ParamField path="STRIX_EFFORT_LLMS" type="string">
@@ -212,11 +212,11 @@ affecting the agents that do the actual testing.
 </ParamField>
 
 <ParamField path="DOCKER_HOST" type="string">
-  Docker daemon address, for example `unix:///var/run/docker.sock` or `tcp://10.0.0.5:2375`. When not set, Strix connects to the same daemon as the `docker` CLI: the current docker context (`docker context use`), then the default socket. Docker Desktop, OrbStack and Colima register their sockets as contexts, so no extra configuration is needed for them.
+  In the dedicated profile Compose sets `unix:///run/strix-dind/docker.sock` and the matching project identity. Do not substitute a workstation socket or a TCP listener. Native Docker context discovery applies only outside that profile.
 </ParamField>
 
 <ParamField path="STRIX_RUNTIME_BACKEND" default="docker" type="string">
-  Runtime backend for the sandbox environment.
+  Dedicated mode requires Docker. Approve the local image ID and CA before use.
 </ParamField>
 
 ## Sandbox Configuration
@@ -229,39 +229,25 @@ affecting the agents that do the actual testing.
   Timeout in seconds for connecting to the sandbox container.
 </ParamField>
 
-## Config File
+## Resource controls
 
-Strix stores configuration in `~/.strix/cli-config.json`. You can also specify a custom config file:
+Optional Docker limits use `STRIX_SANDBOX_MEM_LIMIT`, `STRIX_SANDBOX_PIDS_LIMIT`, `STRIX_SANDBOX_CPUS`, `STRIX_SANDBOX_SHM_SIZE` and `STRIX_SANDBOX_STORAGE_SIZE`. Blank values defer to Docker. Storage support depends on the driver. `STRIX_SANDBOX_LOG_MAX_SIZE` and `STRIX_SANDBOX_LOG_MAX_FILE` default to 50m and 3. Controller logs and volumes are separate.
 
-```bash
-strix --target ./app --config /path/to/config.json
-```
+`STRIX_INPUT_MAX_BYTES` defaults to 16 MiB per selected file. `STRIX_WORKSPACE_MAX_BYTES` defaults to 64 MiB per workspace upload. Neither constrains an entire mounted tree.
 
-**Config file format:**
+## Config file
+
+The CLI and TUI can persist keys, headers and body options as plaintext in `cli-config.json`. Default to `~/.strix` or use the dedicated settings mount at `/var/lib/strix/settings`. A dedicated `--config` must name a separate JSON file directly in the active directory. Protect it with owner-only permissions. An unset environment variable may leave a saved value in place.
+
+This illustrates the file structure with a fictional private model and a loopback endpoint. Loopback refers to the controller namespace. Select the actual approved destination independently.
 
 ```json
 {
   "env": {
-    "STRIX_LLM": "openrouter/z-ai/glm-5.3",
-    "LLM_API_KEY": "sk-...",
-    "STRIX_REASONING_EFFORT": "high"
+    "STRIX_LLM": "internal-model",
+    "LLM_API_BASE": "http://127.0.0.1:8080/v1"
   }
 }
 ```
 
-## Example Setup
-
-```bash
-# Required
-export STRIX_LLM="openrouter/z-ai/glm-5.3"
-export LLM_API_KEY="sk-..."
-
-# Optional: Enable web search (Exa preferred, Perplexity supported)
-export EXA_API_KEY="..."
-export PERPLEXITY_API_KEY="pplx-..."
-
-# Optional: Custom timeouts
-export LLM_TIMEOUT="600"
-export STRIX_SANDBOX_EXECUTION_TIMEOUT="300"
-
-```
+Review [private routes](/llm-providers/local), including secondary models. The [operator manual](https://github.com/asmnh/strix/blob/main/docs/README.md) covers mounts, network grants, proxy approval and recovery.

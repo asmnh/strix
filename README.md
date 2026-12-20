@@ -1,10 +1,12 @@
 # Why this fork exists
 
+[Operator manual](docs/README.md) · [Disconnected quickstart](docs/quickstart.mdx) · [Review and known gaps](HARDENING-REVIEW.md)
+
 I want to run Strix against projects I control, using a model I run myself. A scan can put source code, credentials and private findings in the same conversation. I want to know which services receive that information, what the agent can change on my machine and when a run is getting out of hand.
 
 The goal is to keep the parts of Strix that make it useful while giving the operator more control over those decisions.
 
-| What will change | Why |
+| Fork decision | Why |
 | --- | --- |
 | Remove product analytics, Strix Cloud accounts, email verification, report relay and automatic updates. Keep the local viewer and usage accounting. | Opening a report or starting a local session shouldn't require a vendor account or send an analytics event. |
 | Default to private inference. Allow a hosted-provider build and an explicit per-launch override in either direction. | Operators should know where prompts go before the first request. A stored key or failed connection shouldn't silently change that choice. |
@@ -12,12 +14,12 @@ The goal is to keep the parts of Strix that make it useful while giving the oper
 | Make activity, resource limits and cleanup failures visible. | A local model can consume hours of compute while the displayed dollar cost stays at zero. I want to notice that early and be able to stop it. |
 | Build locally, pin reviewed inputs and wait 14 days for routine updates. Review urgent security fixes manually. | The delay gives maintainers time to spot bad releases. The sandbox image contains a locally generated interception key, so the image and its cache stay local. |
 
-The CLI, TUI, browser viewer, proxy, web search, remote Git, MCP and skills stay in scope. **Private inference does not make a run offline.** Search queries, repository requests and configured integrations can still send data elsewhere. Public internet access and the Mac host gateway are intentional. The proposed controls reduce accidental access and unwanted communications. They cannot safely contain malware.
+The CLI, TUI, browser viewer, proxy, web search, remote Git, MCP and skills stay in scope. **Private inference does not make a run offline.** Search queries, repository requests and configured integrations can still send data elsewhere. Public internet access and the Mac host gateway are intentional. The controls reduce accidental access and unwanted communications. They cannot safely contain malware.
 
 Read the [roadmap](HARDENING.md), [implementation plan](HARDENING-PLAN.md) and [Phase 0 baseline](HARDENING-BASELINE.md) for the decisions, current behavior and remaining checks.
 
 > [!IMPORTANT]
-> **Hardening is in progress.** [Phase 1A](containers/boundary/README.md) verified the dedicated Docker connection in a disconnected fixture. The full application remains unverified. The [Phase 2 checks](HARDENING-PHASE-2.md) cover individual components. [Phase 3](HARDENING-PHASE-3.md) defaults to private inference. External integrations remain available.
+> **Compose starts a preflight only.** The controller needs an existing packaged base. The sandbox still uses its separate local build and CA approval. The [verification record](HARDENING-REVIEW.md) covers disposable containers. Full application startup and connected traffic remain unverified.
 
 ---
 
@@ -25,13 +27,13 @@ Read the [roadmap](HARDENING.md), [implementation plan](HARDENING-PLAN.md) and [
 
 This fork is based on [usestrix/strix](https://github.com/usestrix/strix). The examples below describe the self-hosted CLI. Upstream documentation and packages can differ from this checkout.
 
-Strix are autonomous AI penetration testing agents that act just like real hackers - they run your code dynamically, find vulnerabilities, and validate them through actual proofs-of-concept. Built for developers and security teams who need fast, accurate security testing without the overhead of manual pentesting or the false positives of static analysis tools.
+Strix is an autonomous security assessment tool. Its agents can execute code and make network requests. Use it only with authorization and review every reported finding.
 
 **Key Capabilities:**
 
-- **Full pentesting toolkit** - reconnaissance, exploitation, and validation out of the box
+- **Full pentesting toolkit** - tools supplied by the separately built sandbox
 - **Multi-agent orchestration** - teams of AI pentesters that collaborate and scale
-- **Real exploit validation** - working PoCs, not false positives like legacy vulnerability scanners
+- **Finding validation** - review supporting evidence and coverage before relying on results
 - **Developer‑first CLI** - actionable findings with remediation guidance
 - **Auto‑fix & reporting** - generate patches and compliance-ready pentest reports
 
@@ -49,13 +51,13 @@ Strix are autonomous AI penetration testing agents that act just like real hacke
 - **Application Security Testing** - Detect and validate critical vulnerabilities in your applications
 - **Rapid Penetration Testing** - Get penetration tests done in hours, not weeks, with compliance reports
 - **Bug Bounty Automation** - Automate bug bounty research and generate PoCs for faster reporting
-- **CI/CD Integration** - Run tests in CI/CD to block vulnerabilities before reaching production
+- **Local reporting** - Review exit status, severity thresholds and saved findings. Hosted Actions are disabled for this fork.
 
 ## Local builds and updates
 
 This fork has no public installer, automatic version check or self-update. Use a reviewed local build and provision the sandbox image in the selected daemon before use. The default `STRIX_IMAGE` is `strix-sandbox:dev`, matching the local build helper. Docker now requires a [local image and CA approval record](HARDENING-PHASE-4.md#4a-local-proxy-certificate). A tag can select an image, but only the approved full local ID can be used. Keep the image, its private key and cache local.
 
-See the [local distribution notes](HARDENING-PHASE-2.md#2b-local-distribution) and [boundary verification](containers/boundary/README.md). The working test images are fixtures. Full application builds still need supply-chain and certificate review.
+Only Phase 5A and 5B remain. Python and UI inputs have locks. The sandbox still uses rolling downloads. See [local builds and updates](docs/README.md#local-builds-and-updates) for the developer sync limitation and artifact requirements.
 
 This fork removes Strix platform accounts, billing, source uploads, report email and feedback. [Local history](HARDENING-PHASE-2.md#2c-local-services) uses the viewer session. Model-provider authentication is separate.
 
@@ -114,6 +116,8 @@ Keep the viewer URL and cookie private. A session can read all eligible runs in 
 
 ## Usage Examples
 
+These are application syntax examples for an already provisioned environment. Running the CLI directly on the Mac can select the workstation engine. Dedicated mode uses explicit grants, read-only by default. Keep secrets out of command history.
+
 ### Basic Usage
 
 ```bash
@@ -153,7 +157,7 @@ strix -t https://github.com/org/app -t https://your-app.com
 strix --target-list ./targets.txt
 ```
 
-See the [CLI reference](https://docs.strix.ai/usage/cli) for every option, including scan modes, diff scope, instruction files, and budgets.
+See the [CLI reference](docs/usage/cli.mdx) for every option, including scan modes, diff scope, instruction files, and budgets.
 
 ### Headless Mode
 
@@ -167,13 +171,13 @@ strix -n --target https://your-app.com
 
 The standard controller requires an explicit private model endpoint and a compatible model name. Review the [inference rules and verification record](HARDENING-PHASE-3.md) before selecting a provider. The optional `--inference-mode private|hosted` flag overrides the controller build for a single invocation, including a resume. Hosted inference and provider login require hosted permission. The login command accepts the flag after `auth login`.
 
-The CLI and TUI automatically save recognized settings, including keys and extra headers, in the controller's `~/.strix/cli-config.json` or the selected configuration file. This is sensitive plaintext. The launch permission is separate and is never saved as a preference. The [controller storage guide](containers/boundary/STORAGE.md#private-settings-and-integration-inputs) explains how to select a private settings directory and a separate read-only MCP file. Keep both outside project and export directories. Review [resource caps, input limits and budget warnings](HARDENING-PHASE-4.md#4b-runaway-protection) before choosing limits for a run.
+The CLI and TUI automatically save recognized settings, including keys and extra headers, in the controller's `~/.strix/cli-config.json` or the selected configuration file. A dedicated settings bind changes the default directory to `/var/lib/strix/settings`. This is sensitive plaintext. The launch permission is separate and is never saved as a preference. The [controller storage guide](containers/boundary/STORAGE.md#private-settings-and-integration-inputs) explains how to select a private settings directory and a separate read-only MCP file. Keep both outside project and export directories. Review [resource caps, input limits and budget warnings](HARDENING-PHASE-4.md#4b-runaway-protection) before choosing limits for a run.
 
 #### Connect your own MCP servers
 
 Treat MCP programs and skill inputs as trusted controller configuration. Review them before use.
 
-Strix can connect to Model Context Protocol (MCP) servers you list and expose their tools to the agent during a run. Create `~/.strix/mcp-servers.json` with a JSON list of local `stdio` servers or remote `http` servers:
+Strix can connect to Model Context Protocol (MCP) servers you list and expose their tools to the agent during a run. Create `mcp-servers.json` in the active settings directory with a JSON list of local `stdio` servers or remote `http` servers:
 
 ```json
 [
@@ -187,7 +191,7 @@ Strix can connect to Model Context Protocol (MCP) servers you list and expose th
 ]
 ```
 
-Each server's tools are namespaced by `name`, for example `github_list_issues`. See the [MCP documentation](https://docs.strix.ai/integrations/mcp) for the full schema, tool filtering, and `stdio` servers.
+Each server's tools are namespaced by `name`, for example `github_list_issues`. See the [MCP documentation](docs/integrations/mcp.mdx) for the full schema, tool filtering, and `stdio` servers.
 
 ## Documentation
 
@@ -195,7 +199,7 @@ Use the [local documentation](docs/) and the [hardening plan](HARDENING-PLAN.md)
 
 ## Contributing
 
-We welcome contributions of code, docs, and new skills - check out our [Contributing Guide](https://docs.strix.ai/contributing) to get started or open a [pull request](https://github.com/usestrix/strix/pulls)/[issue](https://github.com/usestrix/strix/issues).
+See the [contributor guide](CONTRIBUTING.md) and [fork pull requests](https://github.com/asmnh/strix/pulls). Keep private findings and run data out of public issues.
 
 ## Acknowledgements
 

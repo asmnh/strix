@@ -2,6 +2,12 @@
 
 **Agreed scope.** This fork started at [upstream 352d8da](https://github.com/usestrix/strix/commit/352d8da049f565b261fb0d9c90e52542358e51be). GitHub Actions has been disabled for this fork. The [Phase 1A record](containers/boundary/README.md) covers a disconnected controller and nested daemon. See the [implementation plan](HARDENING-PLAN.md) for remaining work.
 
+## Current status
+
+[Operator manual](docs/README.md) · [Quickstart](docs/quickstart.mdx) · [Review, advisories and evidence](HARDENING-REVIEW.md)
+
+Phases 1–4 and 5A/5B are present. The original sandbox build remains, including its Phase 4 CA controls and rolling input risk. The package and registry bootstrap changes were rolled back. V1–V3 and V8 passed within the disconnected fixture scope. V4–V7 were skipped. Additional enforcement and a full application rehearsal were dropped.
+
 ## Objective
 
 Remove unwanted integrations and make runaway activity visible and interruptible while retaining existing local workflows. Build locally. Keep interactive and non-interactive use, writable workspaces, long sessions, resume, the browser viewer and optional integrations. Separate removal of Strix-hosted services from the operator's choice of model provider.
@@ -12,7 +18,7 @@ The initial environment is macOS with OrbStack and a dedicated Docker-in-Docker 
 
 ## Decision record
 
-| ID | Direction for the next design | Remaining choice or constraint |
+| ID | Agreed direction | Remaining choice or constraint |
 | --- | --- | --- |
 | D01 | Run the controller and a dedicated nested Docker daemon on OrbStack. No additional VM. | Prefer an unprivileged controller, a private daemon socket and no published daemon port. Confirm path and proxy compatibility. |
 | D02 | Support explicit directory mounts and a deliberately selected working directory. | Mark each mount read-only or writable. Separate controller state from the target. Treat all output as untrusted. |

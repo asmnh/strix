@@ -5,6 +5,12 @@ description: "Connect your own MCP servers and expose their tools to the agent"
 
 Strix can connect to [Model Context Protocol (MCP)](https://modelcontextprotocol.io) servers you list and expose their tools to the agent during a run. Use this to let the agent read how your system is actually built instead of inferring it from the outside.
 
+<Warning>
+  A local stdio server runs with controller authority, including access to its settings and nested Docker API. Review the program and arguments. Examples that invoke package managers may fetch code. Remote servers receive their configured credentials and tool arguments. Use scoped credentials and a reviewed tool list.
+</Warning>
+
+The default file is in the active settings directory, normally `~/.strix` or `/var/lib/strix/settings` with the settings overlay. The separate `STRIX_MCP_FILE` overlay selects `/etc/strix-mcp.json` read-only via `STRIX_MCP_CONFIG`. Explicit `--mcp-config` takes precedence. Recreate the controller after replacing a single-file bind.
+
 A few things it pays off for:
 
 - **A database server.** The agent can read the schema and access policies and see tables left readable without them, rather than guessing from responses.
@@ -14,7 +20,7 @@ A few things it pays off for:
 
 ## Setup
 
-Create the file `~/.strix/mcp-servers.json`. It holds a JSON list of the servers you want the agent to reach. Each entry is either a local `stdio` server that Strix launches as a subprocess, or a remote `http` server.
+Create the file `mcp-servers.json` in the active settings directory. It holds a JSON list of the servers you want the agent to reach. Each entry is either a local `stdio` server that Strix launches as a subprocess, or a remote `http` server.
 
 Create the directory if it does not exist, then write the file:
 
@@ -22,7 +28,7 @@ Create the directory if it does not exist, then write the file:
 mkdir -p ~/.strix
 ```
 
-Paste the servers you want into `~/.strix/mcp-servers.json`. The example below shows one of each transport: a local filesystem server over `stdio` and a remote GitHub server over `http` with a bearer token:
+Paste the servers you want into `mcp-servers.json` in the active settings directory. The example below shows one of each transport: a local filesystem server over `stdio` and a remote GitHub server over `http` with a bearer token:
 
 ```json
 [
@@ -103,7 +109,7 @@ a name, the first is kept and the rest are ignored.
 
 ## Pointing at a different file
 
-To read the config from another path instead of `~/.strix/mcp-servers.json`, either pass `--mcp-config <path>` on the command line:
+To read the config from another path instead of `mcp-servers.json` in the active settings directory, either pass `--mcp-config <path>` on the command line:
 
 ```bash
 strix --mcp-config ./mcp-servers.json -t ...

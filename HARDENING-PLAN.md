@@ -2,6 +2,8 @@
 
 **Agreed scope.** The [roadmap](HARDENING.md) records D01–D12. Source links refer to the current tree, based on [upstream 352d8da](https://github.com/usestrix/strix/commit/352d8da049f565b261fb0d9c90e52542358e51be). Checks are planned unless accompanied by a verification record.
 
+**Current disposition.** See the [operator review](HARDENING-REVIEW.md) for what shipped, known gaps and scope decisions. The following sections preserve the design and acceptance criteria.
+
 ## How to deliver the changes
 
 - Use local builds and local checks only. GitHub Actions was disabled in the fork settings. Retain the workflow files as reference until equivalent local procedures are documented. Do not rely on a commit marker to keep builds local.
@@ -138,6 +140,8 @@ Review viewer authorization, proxy connectivity, local account removal, Git, MCP
 
 ## Phase 5 — Local builds and supply-chain maintenance
 
+**Delivered subset.** Python and UI controls only (5A and 5B). The sandbox retains rolling downloads and the Phase 4 CA checks. Further image packaging and bootstrap steps were rolled back. See [artifact requirements](docs/README.md#local-builds-and-updates).
+
 **D11. Medium, split by artifact family.** Keep all build, packaging and verification steps local. Never run unreviewed upstream workflows locally as a substitute for disabling hosted Actions.
 
 1. Inventory [Python constraints](pyproject.toml#L78), the lockfile, [rolling images and downloads](containers/Dockerfile#L6), OS packages, Go and npm dependencies, browser binaries, UI assets and [runtime image selection](strix/config/settings.py#L213). Record artifact versions, digests, platform and source revision.
@@ -148,6 +152,8 @@ Review viewer authorization, proxy connectivity, local account removal, Git, MCP
 **Check.** Verify the local package and image against the inventory, test missing or mismatched artifacts without automatic replacement, and confirm that the previous approved set can be restored. Do not claim reproducibility unless independently established.
 
 ## Phase 6 — Optional additional verification
+
+**Disposition.** V1, V2, V3 and V8 have [disconnected evidence](HARDENING-REVIEW.md#disconnected-verification-record). V4, V5, V6 and V7 are explicitly skipped. R6 and R8 are out of scope.
 
 **D12. Extra assurance.** Narrow checks above belong to their individual changes. A full independent rehearsal and second clean run are optional. If skipped, state which properties are unverified. Keep observations outside the component being checked where possible.
 

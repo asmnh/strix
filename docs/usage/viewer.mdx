@@ -7,8 +7,7 @@ Every scan writes its results to disk as it runs. `strix view` serves those file
 
 ```bash
 strix view                                    # the most recent run
-strix view my-run-name                        # a specific run under ./strix_runs
-strix view --host 0.0.0.0 --port 8080 --no-open
+strix view my-run-name                        # a specific run in the active run root
 ```
 
 The bundled dashboard reads local run files. It has no account sign-in, email verification, report relay or feedback service. Keep the listener on loopback.
@@ -16,15 +15,15 @@ The bundled dashboard reads local run files. It has no account sign-in, email ve
 ## Options
 
 <ParamField path="run" type="string">
-  Run name under `./strix_runs`. Defaults to the most recent run.
+  Run name under `/var/lib/strix/state/strix_runs` in dedicated mode or `./strix_runs` natively. Defaults to the most recent run.
 </ParamField>
 
 <ParamField path="--host" type="string" default="127.0.0.1">
-  Host to bind to. Use `0.0.0.0` to reach the viewer from other machines.
+  Dedicated mode accepts only `127.0.0.1` as the operator address. The optional overlay handles internal forwarding.
 </ParamField>
 
 <ParamField path="--port" type="number" default="0">
-  Port to serve on. The default selects an available ephemeral port.
+  Port to serve on. Without publication the default selects an ephemeral port. The network overlay uses `STRIX_VIEWER_PORT`, default 18983. Select zero or that port in dedicated published mode.
 </ParamField>
 
 <ParamField path="--no-open" type="boolean">
@@ -40,10 +39,10 @@ The bundled dashboard reads local run files. It has no account sign-in, email ve
 - **History** — a local session can browse runs in the same run directory, including transcripts and saved approval history.
 - **Reports** — read the local Markdown report.
 
-## Sharing The Link
+## Protect the session
 
 <Warning>
   Treat the printed URL and session cookie as secrets. They authorize the full run directory and any available live steering and approval controls. Use separate run roots for different audiences.
 </Warning>
 
-To reach the viewer from another machine, start it with `--host 0.0.0.0` and replace `0.0.0.0` in the printed URL with a reachable IP address or hostname. Restrict the port with your firewall. A request without the token-derived session cannot read run data.
+The base Compose profile publishes nothing. With the optional network overlay, the listener is forwarded to Mac loopback. Another OrbStack peer may still reach it through the gateway. A cookie name includes the port, but browsers scope cookies by host. Keep untrusted services separate and close the viewer when done.
