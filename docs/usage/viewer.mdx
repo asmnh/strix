@@ -11,7 +11,7 @@ strix view my-run-name                        # a specific run under ./strix_run
 strix view --host 0.0.0.0 --port 8080 --no-open
 ```
 
-The UI ships prebuilt with Strix, so there is no extra install and no JavaScript build step. The dashboard reads the run files straight off disk. Nothing leaves your machine, and you do not need a cloud account.
+The bundled dashboard reads local run files. It has no account sign-in, email verification, report relay or feedback service. Keep the listener on loopback.
 
 ## Options
 
@@ -37,13 +37,13 @@ The UI ships prebuilt with Strix, so there is no extra install and no JavaScript
 - **Vulnerabilities** — each validated finding with its severity, details, and reproduction steps.
 - **Agent graph** — a live map of the multi-agent team, and what each agent is doing.
 - **Steering** — send instructions to a live scan to redirect the agents during the run. Steering works only in the dashboard the running scan opens. A standalone `strix view` has no live scan to steer.
-- **History** — browse past runs on this machine and move between them. Verify your email address in the dashboard to unlock the other runs.
-- **Reports** — generate a shareable report and send it by email. Verify your email address first.
+- **History** — a local session can browse runs in the same run directory, including transcripts and saved approval history.
+- **Reports** — read the local Markdown report.
 
 ## Sharing The Link
 
 <Warning>
-  The token in the printed URL grants access to the run data, and to the steering of a live scan. Share it only with trusted users.
+  Treat the printed URL and session cookie as secrets. They authorize the full run directory and any available live steering and approval controls. Use separate run roots for different audiences.
 </Warning>
 
 To reach the viewer from another machine, start it with `--host 0.0.0.0` and replace `0.0.0.0` in the printed URL with a reachable IP address or hostname. Restrict the port with your firewall. A request without the token-derived session cannot read run data.

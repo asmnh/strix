@@ -143,19 +143,9 @@ hiddenimports = [
     'strix.report.state',
     'strix.report.writer',
     'strix.interface.viewer',
-    'strix.interface.viewer.auth',
     'strix.interface.viewer.cli',
-    'strix.interface.viewer.report_pdf',
     'strix.interface.viewer.server',
     'strix.interface.viewer.transcript',
-
-    # PDF report generation + encryption
-    'reportlab',
-    'reportlab.pdfgen',
-    'reportlab.pdfbase',
-    'reportlab.lib',
-    'reportlab.platypus',
-    'pypdf',
     'cryptography',
     'strix.runtime',
     'strix.runtime.backends',
@@ -184,16 +174,6 @@ hiddenimports += collect_submodules('google.oauth2')
 hiddenimports += collect_submodules('rich')
 hiddenimports += collect_submodules('pydantic')
 hiddenimports += collect_submodules('pygments')
-# reportlab loads renderers/fonts dynamically, so pull its whole tree in.
-hiddenimports += collect_submodules('reportlab')
-
-# reportlab ships bundled fonts (.pfb/.afm) it needs at runtime.
-datas += collect_data_files('reportlab')
-
-# reportlab imports PIL (pillow) lazily for image handling, so it must be
-# bundled explicitly and kept out of the excludes list below.
-hiddenimports += collect_submodules('PIL')
-datas += collect_data_files('PIL')
 
 excludes = [
     # Sandbox-only packages

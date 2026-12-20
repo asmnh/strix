@@ -46,6 +46,9 @@ _background_thread: threading.Thread | None = None
 
 
 def _is_disabled() -> bool:
+    # Upstream releases can replace the privacy changes in this fork.
+    if os.environ.get("STRIX_CHECK_UPSTREAM") != "1":
+        return True
     return bool(os.environ.get("STRIX_NO_UPDATE_CHECK")) or any(
         os.environ.get(key)
         for key in ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "BUILDKITE", "CIRCLECI")

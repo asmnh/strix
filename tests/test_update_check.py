@@ -15,9 +15,17 @@ from strix.interface import update_check
 def _isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(update_check, "_CACHE_PATH", tmp_path / "update-check.json")
     monkeypatch.setattr(update_check, "_background_thread", None)
+    monkeypatch.setenv("STRIX_CHECK_UPSTREAM", "1")
     monkeypatch.delenv("STRIX_NO_UPDATE_CHECK", raising=False)
     for key in ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "BUILDKITE", "CIRCLECI"):
         monkeypatch.delenv(key, raising=False)
+
+
+def test_background_updates_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("STRIX_CHECK_UPSTREAM", raising=False)
+    monkeypatch.setattr(update_check, "_read_cache", lambda: pytest.fail("unexpected update check"))
+    update_check.start_background_check()
+    assert update_check.get_available_update() is None
 
 
 @pytest.mark.parametrize(
