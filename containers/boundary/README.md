@@ -28,6 +28,21 @@ Shared loopback is deliberate. The current [port mapping](../../strix/runtime/do
 - `STRIX_CONTROLLER_IMAGE` selects the local [controller wrapper](Dockerfile.controller). The [Bake configuration](../../supply_chain/docker-bake.hcl) supplies the packaged base from this checkout, including the reviewed wheel and its locked runtime dependencies. The wrapper adds the Docker CLI, inference marker and preflight. The controller and network wrappers pin the same Docker 29.4.0 DinD input.
 - Use a local builder. Initial acquisition can access registries and dependency sources. Compose's pull policy applies to service startup, not Dockerfile base resolution. Check inherited volumes, labels, environment, CLI configuration and entry points. Reject unexpected attachments and inherited credentials. Record IDs privately. No images or caches should be published.
 
+## Keep the controller idle for observation
+
+Include [compose.idle.yaml](compose.idle.yaml) as an optional final overlay for
+an observation window. It runs the packaged preflight once and prints
+`PREFLIGHT PASSED - controller idle` after the Docker client closes. A failed
+check still exits immediately. The controller then waits for SIGTERM or SIGINT
+without polling the daemon or starting an application. The message confirms
+the initial check only. Observer attachment and ongoing daemon health require
+separate verification.
+
+The overlay works with the existing controller image. It leaves mounts, network
+and permissions unchanged. The dedicated Docker socket remains accessible for
+the lifetime of the controller. Stop the controller after observers detach.
+Omit this overlay to retain the default one-shot behavior.
+
 ## How failure is handled
 
 1. Compose waits for a successful daemon version response over the intended Unix socket. A missing image or unhealthy daemon should prevent controller startup.

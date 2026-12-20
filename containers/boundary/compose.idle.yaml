@@ -1,0 +1,21 @@
+# Optional observation window. Keep the existing image and preflight checks.
+services:
+  controller:
+    entrypoint:
+      - python3
+      - -I
+      - -c
+      - |
+        import runpy
+        import signal
+
+        def stop(signum, frame):
+            raise SystemExit(0)
+
+        runpy.run_path("/opt/strix-boundary/check_boundary.py", run_name="__main__")
+        signal.signal(signal.SIGTERM, stop)
+        signal.signal(signal.SIGINT, stop)
+        print("PREFLIGHT PASSED - controller idle", flush=True)
+        while True:
+            signal.pause()
+    command: []
