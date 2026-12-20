@@ -1,0 +1,15 @@
+# Build from a clean source archive plus five pinned wheels and a reviewed TUI.
+FROM python:3.13.12-slim-bookworm@sha256:a58daefb915e1e03ad48f3ca4df8832065412c5c35cacb9d39f4229184de12b6 AS builder
+WORKDIR /src
+COPY wheels/ /wheels/
+COPY supply_chain/build-requirements.txt .
+RUN --network=none python -m pip install --no-index --no-cache-dir --no-deps --only-binary=:all: --require-hashes --find-links=/wheels -r build-requirements.txt && python -m pip check
+COPY pyproject.toml README.md LICENSE ./
+COPY scripts/tui_sidecar_hook.py scripts/
+COPY strix/ strix/
+COPY build/sidecar/strix-tui build/sidecar/
+ARG STRIX_TUI_SHA256
+ARG SOURCE_DATE_EPOCH
+RUN --network=none test -n "$STRIX_TUI_SHA256" && test -n "$SOURCE_DATE_EPOCH" && python -m hatchling build -t wheel
+FROM scratch
+COPY --from=builder /src/dist/ /

@@ -27,42 +27,42 @@ help:
 	@echo "  tui-lint      - Vet and format-check the Bubble Tea TUI"
 
 install:
-	uv sync --no-dev
+	uv sync --locked --offline --no-python-downloads --no-build --no-dev
 
 dev-install:
-	uv sync
+	uv sync --locked --offline --no-python-downloads --no-build
 
 setup-dev: dev-install
-	uv run pre-commit install
+	uv run --locked --offline --no-sync pre-commit install
 	@echo "✅ Development environment setup complete!"
 	@echo "Run 'make check-all' to verify everything works correctly."
 
 format:
 	@echo "🎨 Formatting code with ruff..."
-	uv run ruff format .
+	uv run --locked --offline --no-sync ruff format .
 	@echo "✅ Code formatting complete!"
 
 lint:
 	@echo "🔍 Linting code with ruff..."
-	uv run ruff check . --fix
+	uv run --locked --offline --no-sync ruff check . --fix
 	@echo "✅ Linting complete!"
 
 format-check:
-	uv run ruff format --check .
+	uv run --locked --offline --no-sync ruff format --check .
 
 lint-check:
-	uv run ruff check .
+	uv run --locked --offline --no-sync ruff check .
 
 type-check:
 	@echo "🔍 Type checking with mypy..."
-	uv run mypy strix/
+	uv run --locked --offline --no-sync mypy strix/
 	@echo "🔍 Type checking with pyright..."
-	uv run pyright strix/
+	uv run --locked --offline --no-sync pyright strix/
 	@echo "✅ Type checking complete!"
 
 security:
 	@echo "🔒 Running security checks with bandit..."
-	uv run bandit -r strix/ -c pyproject.toml
+	uv run --locked --offline --no-sync bandit -r strix/ -c pyproject.toml
 	@echo "✅ Security checks complete!"
 
 check-all: format-check lint-check type-check security
@@ -70,7 +70,7 @@ check-all: format-check lint-check type-check security
 
 pre-commit:
 	@echo "🔧 Running pre-commit hooks..."
-	uv run pre-commit run --all-files
+	uv run --locked --offline --no-sync pre-commit run --all-files
 	@echo "✅ Pre-commit hooks complete!"
 
 clean:
@@ -87,7 +87,7 @@ viewer:
 	@echo "✅ Viewer built to strix/interface/viewer/static/ (commit the changes)."
 
 wheel:
-	uv build --wheel
+	uv build --wheel --offline --no-build-isolation --no-python-downloads
 
 dev: format lint type-check
 	@echo "✅ Development cycle complete!"
