@@ -1,52 +1,42 @@
 # Strix hardening roadmap
 
-**Status — proposal for review.** This fork starts at [upstream commit 352d8da](https://github.com/usestrix/strix/commit/352d8da049f565b261fb0d9c90e52542358e51be). All phases are pending. The [implementation plan](HARDENING-PLAN.md) defines the work, evidence and release criteria. The README below the fork notice still describes upstream behavior.
+**Agreed scope.** The application still follows [upstream 352d8da](https://github.com/usestrix/strix/commit/352d8da049f565b261fb0d9c90e52542358e51be). GitHub Actions has been disabled for this fork. No runtime hardening or isolation verification has shipped. See the [implementation plan](HARDENING-PLAN.md) for work packages, persistence details and checks.
 
-## What this fork is for
+## Objective
 
-An operator should be able to give Strix a copy of a project, access to a private model and a small set of approved services. A run should leave the workstation's files, credentials, Docker daemon and other services alone. The operator should decide which results leave the run environment.
+Remove unwanted integrations and make runaway activity visible and interruptible while retaining existing local workflows. Build locally. Keep interactive and non-interactive use, writable workspaces, long sessions, resume, the browser viewer and optional integrations. Separate removal of Strix-hosted services from the operator's choice of model provider.
 
-The initial scope is one operator working with their own projects and targets. Only small and medium changes are proposed. A controlled target lowers the likelihood of hostile input. Dependencies, generated documents, redirects and saved state can still cause accidental access, so the design keeps permissions separate from content.
+The initial environment is macOS with OrbStack and a dedicated Docker-in-Docker (DinD) daemon. No separate VM is planned. The controller and inner daemon must never receive the workstation's Docker socket. Explicit mounts define the intended file exchange. Anything Strix can write is untrusted when consumed outside the environment.
 
-## Proposed milestones
+**Residual risk.** Ordinary privileged DinD has broad authority inside OrbStack's shared Linux environment. It cannot guarantee that explicit mounts are the only possible contact with other workloads or with the Mac. Internet access permits data to leave through approved features and other public destinations. This plan targets unwanted application communications and accidental cross-access. Access to `host.docker.internal` and the shared OrbStack boundary are accepted trade-offs. Malware containment is outside scope.
 
-| Phase | Outcome | Evidence required to finish |
+## Decision record
+
+| ID | Direction for the next design | Remaining choice or constraint |
 | --- | --- | --- |
-| 0. Agree on the boundary | Record the exact inputs, exports, services and retained features. | A reviewed example containing only fictitious identifiers and an inventory of current access. |
-| 1. Contain the controller | Put the CLI and its Docker daemon in a disposable Linux VM. | A clean guest rehearsal with host sharing disabled and independent checks of allowed and denied access. |
-| 2. Minimize communications | Remove analytics and online updates. Use private inference exclusively. | No unexpected connection attempts during synthetic startup, work, errors or shutdown. |
-| 3. Protect files and credentials | Separate source, scratch space, run state and exports. | Original files unchanged, no automatic secret persistence, no additional permissions on resume. |
-| 4. Harden retained features | Use per-run proxy keys, resource limits and bounded input handling. | Safe failure checks for each retained feature and compatibility checks for local reporting. |
-| 5. Control dependencies | Freeze reviewed artifacts, delay routine updates and document exceptions. | Inventory, integrity checks, offline startup and a verified rollback to the previous set. |
-| 6. Verify the combined environment | Repeat the isolation checks with the packaged fork. | A redacted evidence record tied to exact artifacts and policy, including failures and untested cases. |
+| D01 | Run the controller and a dedicated nested Docker daemon on OrbStack. No additional VM. | Prefer an unprivileged controller, a private daemon socket and no published daemon port. Confirm path and proxy compatibility. |
+| D02 | Support explicit directory mounts and a deliberately selected working directory. | Mark each mount read-only or writable. Separate controller state from the target. Treat all output as untrusted. |
+| D03 | Keep public internet access and the host gateway. Use existing container controls to restrict other internal destinations to an allowlist. | Record actual reachability and surface gaps. No custom firewall service. |
+| D04 | Support private and hosted inference builds. An explicit launch flag overrides the build default for one run. | Standard builds default to private. Display the effective mode before preflight. Never inherit a launch override from history. |
+| D05 | Delete first-party analytics, update checks, self-update and upstream installer entry points. | Preserve local reporting, usage and budgets. |
+| D06 | Retain web search, MCP and skills discovery, Git acquisition, viewer, TUI and CLI. Remove Strix Cloud, platform accounts, email verification, report relay and feedback. | Preserve viewer-local authorization and distinguish model-provider authentication from Strix accounts. |
+| D07 | Preserve inspectable CLI settings and automatic persistence, provider authentication, MCP discovery, run history and approval records. Use named Docker volumes for staged project inputs. | Keep controller-only files separate from the target. See the [persistence inventory](HARDENING-PLAN.md#persistence-inventory) for file mount constraints. |
+| D08 | Keep writable source and resume. | Restored state must fit current grants. Include working copies and staged inputs that need to survive recreation. |
+| D09 | Keep build-time CA generation in the locally built sandbox image. Never push the image or its build cache. | Containers using that image share its key. Keep trust inside the sandbox and record local provenance. |
+| D10 | Add inexpensive, configurable safeguards against runaway resource use. | Preserve existing workflows and measure compatibility before choosing defaults. |
+| D11 | Local builds only. Freeze artifacts and use a 14-day routine update delay. | The maintainer reviews security exceptions manually. No automatic CVE updates or hosted build jobs. |
+| D12 | Treat the full isolation matrix and repeat rehearsals as optional additional assurance. | Keep narrow checks with each change. Clearly label unverified behavior. |
 
-## Proposed isolation boundary
+## Sequence
 
-The workstation provides a reviewed snapshot and optional read-only instructions. A short-lived guest owns the controller, Docker daemon, sandbox, temporary files and credentials. Only the controller needs the model credential. A separate export step copies out selected reports and proposed patches. The guest is then discarded.
-
-Use an existing virtual network or firewall outside the guest to limit reachable destinations. If that facility is unavailable, keep verification on an isolated network with private test doubles. Defer connected operation until the required boundary exists. A shared workstation Docker socket or a privileged nested daemon on the workstation would undermine this design.
-
-## Review decisions
-
-These are proposed defaults. The identifiers also appear in the [implementation plan](HARDENING-PLAN.md). Reviewers can accept, change or defer each independently, subject to the isolation prerequisites.
-
-| ID | Proposed choice | Cost or trade-off |
+| Phase | Deliverable | Review focus |
 | --- | --- | --- |
-| D01 | Use one disposable Linux VM per run with its own Docker daemon. | Extra startup time and storage. No nested Docker requirement. |
-| D02 | Copy in reviewed inputs and copy out selected reports and patches. No live shared directories by default. | Less convenient than viewing live logs on the host. |
-| D03 | Use an existing external network policy with explicit destinations. Start with a disconnected lab. | Connected use depends on suitable infrastructure. |
-| D04 | Require a private endpoint for every inference path. Reject implicit provider defaults, public fallbacks and missing configuration. | Some optional model features may need to stay disabled. |
-| D05 | Delete first-party analytics, update checks, self-update and upstream installer entry points. Keep local usage and budget accounting. | Maintenance becomes deliberate and manual. |
-| D06 | Start with local headless use. Exclude cloud, relay, external search, automatic MCP loading, remote Git acquisition and viewer access from the first supported profile. | Smaller feature set. Decide later which integrations deserve separate review. |
-| D07 | Use short-lived credentials and private run files. Keep raw histories in the guest by default. | No automatic login reuse or durable transcript archive. |
-| D08 | Work on a disposable writable copy. Disable cross-run resume initially. | Patches require review and interrupted runs may need restarting. |
-| D09 | Default the proxy off. Require a fresh CA and private network before supporting it. | Proxy-dependent functions wait for that verification. |
-| D10 | Bound resources and input sizes. Keep permissions independent of target text, API documents and saved state. | Large projects need explicit limit adjustments. |
-| D11 | Pin the full artifact set. Propose a 14-day wait for routine releases with a documented exception for verified security fixes. | Deliberate update lag and ongoing inventory work. |
-| D12 | Require external observations and a clean repeat before describing a release as isolated. | Some checks require an operator with access to the virtualization layer. |
+| 0 | Baseline and local build inventory | Retained workflows, trust assumptions and rollback |
+| 1 | OrbStack and DinD design | Mounts, ports, controller state, network policy and limits of isolation |
+| 2 | Removal of analytics, updates and Strix services | No unwanted startup or UI requests, local workflows preserved |
+| 3 | Build and launch inference choices, persistence | Explicit overrides, credential reuse, durable resume |
+| 4 | Independent compatibility-sensitive passes | Proxy key lifecycle, resource guards and integration regressions |
+| 5 | Local artifact maintenance | Pinning, update lag, manual exceptions and offline rebuild inputs |
+| 6 | Optional independent isolation checks | Evidence and limitations for the configuration actually tested |
 
-## Limits
-
-This proposal excludes new offensive functionality, changes to model behavior, a custom network enforcement service, a rewrite of sandbox privilege handling and a guarantee against hypervisor compromise. It does not certify third-party binaries or promise that an aged dependency is safe.
-
-The first release claim would cover only the tested guest image, settings, feature set and network policy. A documentation commit, a clean unit test suite or a disabled analytics setting alone cannot establish that claim.
+Scope is limited to small and medium changes. Separate work that could affect capability or require a new enforcement layer for individual review. Avoid changing agent behavior, adding offensive features or silently dropping integrations. Defer a difficult item with a clear statement of the residual risk.

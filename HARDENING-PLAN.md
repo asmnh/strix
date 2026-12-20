@@ -1,131 +1,153 @@
 # Implementation plan for the hardened fork
 
-**Draft for review. No implementation or runtime verification has taken place.** Start with the [roadmap and decisions D01–D12](HARDENING.md). The source references below describe the [baseline](https://github.com/usestrix/strix/tree/352d8da049f565b261fb0d9c90e52542358e51be). Recheck them when integrating upstream changes.
+**Agreed scope.** The [roadmap](HARDENING.md) records D01–D12. Source links refer to the current tree, based on [upstream 352d8da](https://github.com/usestrix/strix/commit/352d8da049f565b261fb0d9c90e52542358e51be). All runtime checks below are future work.
 
-## Delivery rules
+## How to deliver the changes
 
-1. Agree on the decisions first. Keep each work item reviewable and reversible. Split any item that exceeds medium complexity. If the split cannot preserve the boundary, defer the affected feature.
-2. Complete phases 0 and 1 before running any fork code. Phase 1 uses an empty guest and benign fixtures. Phases 2–5 can use synthetic data in that lab. Freeze inputs before the first build and complete the full inventory in phase 5.
-3. Keep the first supported path narrow. A feature excluded from the profile must be unavailable through flags, environment, stored settings and alternate entry points. Leaving an upstream module in the tree is acceptable when the distributed package cannot invoke it.
-4. Record what was inspected, what was exercised and what remains unknown separately. Never publish real target names, topology, prompts, credentials, source, raw captures or run records as test evidence.
-5. Promote a release only after phase 6. If a check fails, stop promotion, preserve redacted observations and revert to the last verified image and policy together. If none exists, stay in the disconnected lab.
+- Use local builds and local checks only. GitHub Actions was disabled in the fork settings. Retain the workflow files as reference until equivalent local procedures are documented. Do not rely on a commit marker to keep builds local.
+- Keep each pass independently reviewable and reversible. Separate mechanical removals from changes to access, credentials, proxy behavior or model routing. Preserve the existing supported interfaces unless the roadmap explicitly removes one.
+- Record files changed, behavior before and after, checks actually performed, remaining uncertainty and the rollback point. Use synthetic data, mock credentials and harmless local services. Do not put personal configuration, real targets, key material, logs or captures in Git.
+- Keep each item small or medium. Escalate a design choice for review if it requires a new enforcement service, a privilege redesign or disabling a retained workflow. Continue unrelated work separately. A deferred control remains an open limitation.
 
-## Phase 0 — Define the supported profile
+## Phase 0 — Baseline and local prerequisites
 
-**Decisions D01–D12. Small.** Produce a one-page contract for the environment and one fictitious example. Use a single private model service, synthetic source tree and an operator-owned dummy HTTP service as the example.
+**D05, D06, D11. Small.** Record the fork commit, platform and existing package inputs before changing behavior. Review installation sources and workflow commands as data before adopting any local equivalent. Review and freeze inputs before the first local build. Phase 5 formalizes maintenance.
 
-| Resource | Owner and permitted use | Denied by default |
+1. Trace CLI and TUI startup, resume, report opening, cancellation and errors. Start with [main.py](strix/interface/main.py#L398), [TUI startup](strix/interface/tui/runtime.py#L193), [environment setup](strix/interface/environment.py#L166) and [session creation](strix/runtime/session_manager.py#L346).
+2. Make a compatibility checklist covering local and remote source selection, writable workspace, operator-provided files, interrupted sessions, usage tracking, viewer history and live controls, skill and MCP discovery, search, model routing and proxy availability. Use fixtures with no offensive content.
+3. Classify destinations as removed first-party services, operator-selected inference, feature-driven public traffic, allowed internal services or unexpected background traffic. Include browser assets and third-party helpers. Distinguish runtime downloads initiated by a feature from implicit software updates.
+4. Save the previous application and image identifiers and a private backup of any persistent workspace before migration. Never automatically delete existing auth files, state or volumes.
+
+**Review point.** Approve the retained-feature list and the initial mount and service manifest. The model endpoint, machine identifiers, credential values and real internal allowlist stay local.
+
+## Phase 1 — OrbStack and Docker-in-Docker
+
+**D01–D03, D08. Medium, split into three passes.** Use the existing OrbStack Linux environment. Treat the entire nested daemon and everything it can mount as one trust domain. Whoever can control that daemon can generally access its resources. The inner agent container should receive neither Docker socket.
+
+### 1A. Controller and daemon
+
+- Prefer a regular controller container and a dedicated DinD service with a private Unix socket shared only with the controller. No workstation socket, host networking, public daemon API, inherited Docker context, broad home share, forwarded credential agent or unrelated devices. Do not pass DinD privileges on to the controller or inner containers.
+- Provide the Docker CLI expected by [preflight](strix/interface/environment.py#L166). Ensure [connection selection](strix/runtime/docker_connection.py#L46) identifies the intended daemon and fails if it is missing. Do not fall back to another daemon.
+- Docker resolves [bind sources on the daemon host](https://docs.docker.com/engine/storage/bind-mounts/). Give both services the same absolute paths only for data that must be mounted into the inner sandbox. Keep controller secrets and state outside those shared trees.
+- The [default proxy port](strix/runtime/docker_client.py#L244) is published on the daemon's loopback interface. A sibling controller has a different loopback by default. Evaluate shared networking between the two outer services or another private route with a benign listener first. Check how that choice affects role separation. Do not expose the inner proxy or Docker API on the Mac to solve reachability.
+- [Docker privileged mode](https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities) grants broad access inside the Linux host. The standard DinD arrangement does not provide a separate kernel or dedicated VM boundary. Keep this limitation explicit even after functional checks succeed.
+
+**Check.** Inspect the effective mounts, socket ownership, capabilities, networks and daemon identity. Confirm that an absent nested daemon stops startup and that a harmless private listener is reachable only from expected roles. Record what the controller could access through the daemon as well as direct mounts.
+
+### 1B. Explicit mounts and durable sessions
+
+| Data | Intended access | Lifetime |
 | --- | --- | --- |
-| Workstation | Operator prepares a snapshot and chooses exports | Guest access to home, live source, keychains, agents, sockets, devices and unrelated services |
-| Guest controller | Reads the snapshot, holds one scoped model credential, manages the guest daemon and records local results | Workstation Docker context, ambient credentials, public inference, online updates and external integrations |
-| Sandbox | Reads and modifies only its disposable work tree and scratch storage | Controller home, run state, model credential, daemon socket and unrelated workloads |
-| Network | Existing policy outside guest control permits only approved service addresses and ports plus necessary infrastructure such as a designated resolver | Public internet, workstation, management networks, unapproved private ranges and metadata services |
-| Export | Operator selects bounded regular files from a stopped run | Executables, automatic patch application, symlinks, special files, raw databases and automatic report uploads |
+| Chosen project or working directory | Explicit read/write for editing or read-only at operator choice | Operator controlled, with changes visible on the host |
+| Scripts and reference files | Read-only by default | Explicit bind for the run or project |
+| Run state and approval history | Controller-only volume outside all workspace binds | Retained for history and resume |
+| Git clones, staged specs and working data needed to resume | Project-specific named Docker volumes visible at stable paths to controller and daemon | Retained until explicit cleanup |
+| Model, search and integration configuration | Explicit controller inputs, separate from workspace | Persistent and inspectable under D07 |
+| Logs and reports | Private state, with optional dedicated export or log mount | Retained as requested |
+| DinD image cache and container layers | Nested daemon only | Separate from durable run data |
 
-Inventory the existing startup order in [main.py](strix/interface/main.py#L404), [environment.py](strix/interface/environment.py#L166) and [session_manager.py](strix/runtime/session_manager.py#L346). Include preflight, errors, shutdown, image lookup, helper processes and configuration read before the scan begins. Record the expected network destination, filesystem owner and credential need for each retained operation.
+Review [source selection](strix/interface/utils.py#L1318), [temporary staging](strix/interface/utils.py#L1515), [bind mounts](strix/runtime/session_manager.py#L81) and [run paths](strix/core/paths.py#L13). Keep the launch directory separate from the target or route run storage to a dedicated controller root. Never automatically share the entire launch tree simply because an invocation has no target.
 
-**Exit check.** Review the contract against the inventory. Every retained action has an owner and an explicit resource grant. Unsupported workflows have a documented failure mode. Choose numerical budgets for the test guest and a retention period before the first rehearsal.
+A writable project can be changed or deleted. Ignored files and local configuration within a selected tree may be readable. No automatic execution, opening, build or application of outputs by the host. On resume, re-resolve paths against current grants, including clones, extra files and working directories. Reject or request a new explicit grant for missing or changed mappings. Retain edits and history even when an input needs remapping.
 
-## Phase 1 — Rehearse isolation without Strix
+**Check.** Verify read-only and writable fixtures, a working-directory launch, a remote-repository fixture and resume after outer-container recreation. A saved path outside current mounts must grant nothing. Document which files survive a controller restart, container replacement and deliberate cleanup. Do not promise restoration of running processes from transcript files.
 
-**D01–D03, D12. Medium.** Use an existing Linux VM facility with snapshots or disposable disks. The guest runs the controller and local Docker daemon together. This keeps daemon paths and published loopback ports in the same machine. A separate daemon container adds path and networking requirements without improving the workstation boundary here.
+### 1C. Public internet and internal allowlist
 
-### Prepare a clean template
+- Permit public internet access for search, documentation, Git and other retained workflows. Accept `host.docker.internal` reachability as a deliberate exception. Restrict other internal destinations by service, address and port, with separate controller and sandbox rules where the available infrastructure supports them. Give model credentials only to the controller.
+- Identify an existing enforcement point outside the inner workload's control. Verify coverage of nested traffic, DNS, IPv4, IPv6, redirected requests, local gateways, other containers, VPN routes, link-local and metadata services. Allow only the resolver and internal services explicitly required. A hostname check or a removed gateway alias alone cannot enforce this policy.
+- [OrbStack networking](https://docs.orbstack.dev/docker/network) includes Mac access through `host.docker.internal`, container domains and port forwarding. Verify actual reachability from the Mac, LAN and peer containers. Publish only the operator-facing viewer through an explicitly local endpoint. Preserve session authorization. Avoid changing machine-wide OrbStack settings without separate approval.
+- If the outer controller and nested traffic share a network identity, record which restrictions apply to both. Authentication can protect a service while its port remains reachable. Document any additional internal reachability and flag controls that would exceed the agreed complexity. Shared OrbStack infrastructure and ordinary host gateway access are accepted. This guards against accidental access and runaway activity, with no malware containment claim. A custom gateway or new isolation platform is outside this scope.
 
-1. Give the VM a bounded CPU count, memory allocation, virtual disk, log quota and lifetime. Keep its management and power controls outside the guest. Use a fresh guest user and a guest-only Docker socket. Treat any process with that socket as having authority over the guest.
-2. Disable automatic host shares, clipboard synchronization, forwarded SSH agents, device passthrough, host port forwards and workstation Docker integration. Inspect the effective hypervisor configuration as well as the guest mount and socket inventories. Do not copy user home directories or existing Docker credentials into the template.
-3. Start on a virtual network without a default route to the workstation, LAN or internet. Add only lab services. Use a separate observer at the virtual switch, firewall or equivalent. An internal application log cannot establish isolation.
-4. For connected use, require an existing external policy limiting both IPv4 and IPv6 and controlling DNS. Explicitly approve any private model or target exceptions by service and port. Avoid a general LAN route. If a single guest identity cannot distinguish controller and sandbox traffic, require service authentication with a controller-only credential and record that network reachability remains shared. If independent reachability is required, defer connected use until the infrastructure supports it.
-5. Import a reviewed source snapshot through read-only media or a one-time transfer. Disconnect the transfer path after staging. Copy the snapshot to guest scratch space. Use a separate guest working directory for run metadata. Shut down the workload before extracting a small, selected set of regular files into a fresh quarantine directory. Inspect exports as data. Discard the guest disk, including Docker storage and temporary credentials.
+**Check.** Use synthetic endpoints representing allowed and denied internal services and a harmless public destination. Verify positive and negative observations from both roles. Avoid real private services or metadata endpoints. Check denied connections at the enforcement point. Public egress still permits data disclosure, including through allowed search requests.
 
-**Exit check.** Rehearse the full lifecycle with harmless file copies and synthetic service responses. Run checks V1–V4 and V8 below for the empty environment. Save the effective settings and observer results. No connected runtime work proceeds on the basis of an unverified VM configuration.
+## Phase 2 — Remove unwanted services without losing local workflows
 
-References include [Docker connection selection](strix/runtime/docker_connection.py#L46), [source binds](strix/runtime/session_manager.py#L81), [port publication](strix/runtime/docker_client.py#L244), [Docker bind mount semantics](https://docs.docker.com/engine/storage/bind-mounts/) and [privileged container behavior](https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities).
+**D05–D06. Small to medium per pass.** Make three independent changes.
 
-## Phase 2 — Remove communications outside the contract
+1. **Analytics.** Move local [logging](strix/telemetry/logging.py#L161) and version lookup out of the analytics package. Remove PostHog, Scarf, first-run marker, error/event forwarding, TUI and viewer events, browser beacons, provider attribution and packaging references. Keep local [usage accounting](strix/report/state.py#L229), budget enforcement, reporting, optional timing and the existing [SDK tracing prohibition](strix/config/models.py#L734).
+2. **Distribution.** Remove [update checks and self-update](strix/interface/update_check.py), public shell installation and implicit runtime replacement of missing sandbox images. Point fork documentation at the local build process when available. Keep operator-requested Git and documentation access independent of application maintenance.
+3. **Strix-hosted features.** Remove platform authentication, identity, billing, source upload, email verification, report relay, marketing and feedback calls. Preserve the viewer's per-process session capability, steering and local history. Replace email-based history gating with access to the authorized local run root. Check [viewer routes](strix/interface/viewer/server.py#L181), browser sources and [shipped static assets](pyproject.toml#L88) together. Preserve TUI, CLI, web search, [MCP configuration](strix/tools/mcp/loader.py#L30), operator-selected skills and remote Git. Document that MCP programs and skill inputs are trusted controller configuration.
 
-**D04–D06. Small to medium per item.** Use a private test double that returns fixed, harmless responses. Record destinations and request counts without logging content.
+**Check.** Verify fresh launch, UI open, history, cancellation, failure and exit with mock services. A blocked analytics or updater request is still a failure. Verify retained integrations separately with harmless fixtures and identify their expected traffic. Remove only first-party account state writers. Do not silently erase legacy files.
 
-### 2A. Private inference only
+## Phase 3 — Model selection and persistence
 
-- Validate effective configuration before preflight. Cover aliases, stored values, primary and child models, summarization, deduplication and the optional approval model. Require an approved endpoint and verified service identity. Reject missing or conflicting settings, redirects to other services and implicit public provider fallbacks. Disable optional routes that cannot honor this contract.
-- Keep the SDK tracing prohibition. Remove upstream identification headers and subscription login paths from the supported package. Keep model credentials on the controller. Check failure paths when the private service is unavailable.
-- Start in [settings.py](strix/config/settings.py#L49), [models.py](strix/config/models.py#L734), [provider attribution](strix/config/models.py#L952), [deduplication](strix/report/dedupe.py) and [action approvals](strix/core/action_approvals.py).
+### 3A. Build default and per-launch inference choice
 
-### 2B. Remove analytics without losing accounting
+**D04. Separate medium pass.** The operator supplies and manages the private model service. No changes to model weights, reasoning, prompts or offensive tools are proposed. A local endpoint may speak a hosted provider's API dialect. Classify the effective destination independently of the provider label.
 
-- Move local logging and version lookup out of [telemetry](strix/telemetry). Delete PostHog, Scarf, first-run markers, event and error forwarders, phase tracking used solely by analytics, and their configuration. Remove viewer beacons and server handlers. Clean up packaging references in [strix.spec](strix.spec) and stale docs.
-- Remove calls from startup, failure handling, reporting, the TUI and viewer. Keep [usage accounting](strix/report/state.py#L229), budget enforcement, local reports and optional timing measurements separate. Review local log levels and retention explicitly.
-- Replace analytics event assertions with absence checks. Validate that counters and shutdown reports remain correct on success, cancellation and provider failure.
+- Review [configuration aliases](strix/config/settings.py#L44), [model setup](strix/config/models.py#L734), child and effort models, summarization, deduplication, optional approval model and preflight. Validate before any model request or provider login.
+- Provide a launch flag with explicit private and hosted values. An explicit value wins over the controller build default for this invocation. Without the flag, a standard build uses private mode and a deliberately configured hosted build permits hosted inference. Show the effective mode and its source before preflight. Record the build choice in local artifact metadata, never credentials.
+- Never infer permission from a stored key, config alias, saved run or failed private connection. Keep the override out of the automatic settings writer. Route only to configured providers. Disable application analytics in both modes.
+- Keep web search separate from the model switch. Explain which external service receives a query, including search products that use hosted inference themselves. A private primary model does not make search, MCP or other networked features private.
 
-### 2C. Close optional channels
+**Check.** Verify a private API-compatible dummy service, missing settings, redirects, provider failure, conflicting aliases and each optional route. For each build, test omitted, private and hosted launch values with two mock services. Verify that restarting and resuming without the flag restores the build default. Check CLI and TUI parity.
 
-- Remove public installer and [self-update](strix/interface/update_check.py) paths from the supported distribution. Require preloaded, verified images. A missing image should produce a local error before attempting a pull.
-- Exclude cloud commands, report relay, feedback, web search, remote repository acquisition, automatic [MCP configuration](strix/core/runner.py#L293), custom skill discovery and viewer launch. Accept reviewed local inputs only. Disable network probes used merely to classify a target. Preserve straightforward errors for unsupported options.
-- Audit the packaged entry points, generated assets, help, README and examples. Ensure the fork's installation instructions cannot silently install upstream instead.
+### Persistence inventory
 
-**Exit check.** V4–V5 pass across normal and failure paths. A request blocked by the firewall still counts as a failed application-privacy check. Local cost, usage and report output remain available. Treat any unclassified third-party traffic as unresolved.
+**D07. Preserve the existing persistence mechanisms for retained features.** The baseline has several distinct forms of persistence. Paths below are relative to the controller's home or working directory. This inventory comes from source inspection, without reading any personal configuration.
 
-## Phase 3 — Protect credentials, source and run state
-
-**D02, D07–D08. Small to medium per item.**
-
-1. **Configuration.** Replace automatic environment persistence in [loader.py](strix/config/loader.py#L64) and [main.py](strix/interface/main.py#L411) with input-only configuration. If preference storage is retained, allow only named non-secret fields. Exclude custom headers, request bodies and credential-bearing URLs. Warn about legacy files without displaying, importing or deleting their contents automatically. Use an ephemeral guest home.
-2. **Source.** Review file selection before import. Exclude credentials, ignored output, unrelated Git history and links escaping the snapshot. Reject ambiguous paths. Give the sandbox a fresh writable copy, never the original or the immutable snapshot. Update [source collection](strix/interface/utils.py#L1318), [workspace mounting](strix/interface/scan_setup.py#L296), [mount creation](strix/runtime/session_manager.py#L81), help and model-facing descriptions together.
-3. **Run storage.** Replace the [working-directory default](strix/core/paths.py#L13) with a controller-owned root outside every sandbox mount. Require a single valid run identifier and refuse collisions or symlinked locations. Apply private permissions at creation, including logs, databases, side files and temporary output. Retain the current [CSV handling](strix/report/writer.py#L177) and extend private atomic writes to remaining reports.
-4. **Resume.** Reject imported or cross-run state in the first profile. If later enabled, reconstruct access from an independent operator manifest. Revalidate every workspace, clone, extra file, destination, skill and service against that manifest. Never use [restored paths](strix/interface/cli_args.py#L514) as permission grants.
-5. **Export.** Generate a selection manifest with filenames, sizes and digests. Permit only chosen regular reports and text patches within the export directory. Reject links, special files, collisions and oversized output. Inspect for secrets before release. Never auto-open reports, execute exported scripts or apply patches.
-
-**Exit check.** V2, V3, V6 and V8 pass. Synthetic secret markers stay out of persistent configuration, exported reports and logs. A changed input snapshot needs a new review. A failed export leaves the host destination unchanged.
-
-## Phase 4 — Apply bounded runtime protections
-
-**D09–D10. Small to medium per item.** Use [upstream PR 1154](https://github.com/usestrix/strix/pull/1154/files) as a reference. Port individual protections against the current code. Do not rely on its original summary or import the entire patch.
-
-| Work item | Proposed change | Acceptance check |
+| Current data and evidence | Purpose and sensitivity | Agreed handling |
 | --- | --- | --- |
-| Proxy off | Align [runner](strix/core/runner.py#L462), [session setup](strix/runtime/session_manager.py#L328), tool availability and [entrypoint](containers/docker-entrypoint.sh#L20). Remove build-time CA private material from the image and its build stages. | With the proxy off there is no listener, published port, proxy fallback, private CA key or trust-store change. Inspect final image layers as well as running state. |
-| Optional proxy | Only if retained, create a fresh key in ephemeral guest storage, restrict access to the controller and sandbox, and stop on initialization failure. Keep the workstation trust store unchanged. | Two fresh guests produce different certificate fingerprints. Only approved components can reach the service. Missing trust setup stops the feature. See the [author's connectivity correction](https://github.com/usestrix/strix/pull/1154#issuecomment-5394051347). |
-| Resource limits | Apply explicit [Docker limits](strix/runtime/docker_client.py#L96) inside the VM envelope. Bound time, memory, processes, logs, scratch storage, model usage and concurrent agents. Reserve capacity atomically when registering a child and release on cancellation. | Inspect effective limits. Use small synthetic budgets and mocked concurrent requests to exercise rejection and cleanup without exhausting a host. |
-| Authority | Remove the default [host gateway alias](strix/runtime/docker_client.py#L259) and prevent automatic localhost redirection in the supported profile. Reject extra devices and privileged options outside the reviewed profile. | Inspect the actual container configuration and routes. Record remaining capabilities and guest-local sudo as residual risk. Do not claim that deleting an alias blocks network access. |
-| Inputs | Limit bytes, nesting and parsed structure for [API documents](strix/utils/api_spec.py#L48). Do not promote [document-derived URLs](strix/core/inputs.py#L213) into approved destinations. Keep structured request fields well formed. | Small boundary fixtures cover each limit. An unrelated URL in a harmless document changes neither the approved set nor observed traffic. |
+| [`~/.strix/cli-config.json` or custom config](strix/config/loader.py#L64) | [CLI](strix/interface/main.py#L411) and [TUI](strix/interface/tui/runtime.py#L209) call the same writer. It merges recognized environment values, including model, search and Postman keys, secondary credentials, extra headers and bodies, into owner-only plaintext JSON. Unsetting a variable can leave the prior value. | Keep automatic persistence and inspectable JSON in both paths. Treat this file as a secret and restrict its directory to the controller. |
+| [`~/.strix/mcp-servers.json`](strix/tools/mcp/loader.py#L30), skill roots and operator Git credentials | Reusable integration inputs can include program arguments, tokens and environment values. Third-party helpers may maintain their own caches. | Keep discovery and explicit controller-only inputs. Avoid whole-home, whole-SSH-directory or general credential-agent mounts. Review helper caches separately. |
+| [`~/.strix/subscription-auth.json`](strix/config/codex.py#L60) | Optional model-provider OAuth access and refresh tokens. [Refresh](strix/config/codex.py#L326) can require writable state for long sessions. Separate from Strix platform login. | Keep the existing provider login and refresh files writable and inspectable. Only access the provider when permitted by the effective mode. |
+| [Platform token](strix/interface/platform_cli.py#L34), [installation identity](strix/interface/platform_identity.py#L14), [viewer email token](strix/interface/viewer/auth.py#L30), analytics marker and update cache | Strix-hosted features, analytics and version checks. | End all new reads and writes for removed services. Offer separate, manual cleanup guidance for old files. |
+| [`strix_runs/<run>/run.json`](strix/interface/cli_args.py#L494), [`.state/agents.json` and `.state/agents.db`](strix/core/runner.py#L324) | Run configuration, paths, instructions, agent snapshots and message history. Can include sensitive output. | Preserve the complete run directory and related database files outside the target mount. Keep stable controller paths. These files support resume independently of credential autosave. |
+| [Approval history](strix/interface/tui/approval_history.py#L15), reports and [debug logs](strix/telemetry/logging.py#L184) | Approval replay can include commands and full request bodies. Reports and logs can contain credentials and source. | Preserve history privately. Use restricted permissions, minimize unnecessary diagnostic content and allow deliberate log or report mounts. |
+| [Staged specs and clones](strix/interface/utils.py#L1515) | Temporary sources may disappear when a container is recreated. [Resume checks saved paths](strix/interface/cli_args.py#L534). | Retain needed inputs in project-specific named Docker volumes at stable paths. Document cleanup consequences before removing them. |
 
-Defer the viewer. If restored later, require session checks, loopback-only exposure, restricted browser origins, bounded requests, safe links and a reviewed rebuilt static bundle. The [wheel ships static assets](pyproject.toml#L88). Defer a general privilege redesign because [initialization still relies on sudo](containers/docker-entrypoint.sh#L4). Do not add a custom firewall inside that same sandbox or treat prompt text as an access control.
+**Mount design.** Keep CLI settings (A), provider auth (B) and MCP configuration (D) accessible to the operator. [The writer](strix/utils/secret_files.py#L15) creates a neighboring temporary file and replaces the destination. Use a small private, writable directory for settings and refreshable credentials so replacement and lock files work. Verify single-file mounts for read-only inputs such as MCP configuration. Never share controller secrets with the sandbox or export them with reports. Put resumable staging (F) on named Docker volumes, separate from credentials, caches and unrelated temporary files.
 
-**Exit check.** V1, V4 and V7 pass for the supported configuration. Each optional function is either verified separately or demonstrably unavailable.
+**Check.** Use dummy markers to compare a fresh run, repeated launch, interrupted session, credential rotation and container replacement. Confirm long-running refresh where applicable, history and resume with the same grants, and expected secret persistence only in designated settings and authentication files. Check logs and exports for unintended copies. Do not silently drop non-secret preferences or overwrite existing files during migration.
 
-## Phase 5 — Freeze and maintain the distribution
+## Phase 4 — Independent compatibility-sensitive changes
 
-**D05, D11. Medium, divided by artifact family.** Prepare artifacts in a separate build environment without runtime credentials, target source or workstation mounts. Keep networked acquisition separate from runtime.
+**D09–D10. Review each pass separately.** Use [PR 1154](https://github.com/usestrix/strix/pull/1154/files) as reference material. Recheck the latest code before porting any change.
 
-1. **Inventory.** Record the fork commit, platform, resolved Python lock, base image digests, operating system package snapshot or frozen image, downloaded binaries, Go and npm inputs, browser assets, bundled UI if retained and workflow actions. Begin with [pyproject.toml](pyproject.toml#L78), [uv.lock](uv.lock), [Dockerfile](containers/Dockerfile#L6) and [configured sandbox tag](strix/config/settings.py#L213).
-2. **Freeze.** Replace floating tags, moving branches and online bootstrap scripts with reviewed immutable references or verified local artifacts. Check available publisher signatures or provenance and compare digests with the approved inventory. Where pinning an entire rolling distribution is impractical, freeze the reviewed final image by digest and record the missing rebuild guarantees. Do not claim reproducible builds from that alone.
-3. **Delay.** The baseline has a five-day Python resolver cutoff. Propose 14 days from publication for new routine versions across artifact families. Review changes and known advisories before promotion. An earlier update needs a documented advisory, confirmation that the selected version is affected, verified fix provenance, a narrow diff and the same regression checks. A delay alone cannot detect a compromised release.
-4. **Promote.** Store the approved inventory, artifact digests, policy revision and previous known-good set. Disable unattended upgrades and runtime acquisition. Review upstream changes in small batches, including workflows and new endpoints. Preserve upstream license and attribution files.
+### 4A. Proxy certificate lifecycle
 
-**Exit check.** From a clean guest, verify the approved inventory, confirm local startup with public access blocked and check that missing or mismatched artifacts stop startup. Rehearse restoring the previous verified set, or discarding the first candidate when no predecessor exists.
+Keep Caido and [build-time CA generation](containers/Dockerfile#L74) in the locally built sandbox image. Use only a local image ID and record its CA fingerprint and UTC creation time locally. Keep trust inside the sandbox. Never push the image, its layers or build cache. Do not fetch a public replacement when the approved local image is missing.
 
-## Phase 6 — Verify the release boundary
+Containers from the same image share a key. Treat the image and cached CA layer as sensitive. A rebuild may reuse a cached layer. When rotating the CA, require fresh key generation and verify the fingerprint changed. A local marker documents provenance but proves neither privacy nor uniqueness.
 
-**D12. Medium per group.** Use a disposable lab, dummy credentials, unique harmless markers and synthetic services only. Never probe actual management services, cloud metadata, personal files or production networks. Use normal file operations, configuration inspection and benign service requests. No exploit reproduction is required.
+**Check.** Verify the image matches the approved local ID, the sandbox reports the expected certificate fingerprint, the controller retains proxy access and host trust is unchanged. Check that no distribution or cache publication path runs. Review [bootstrap and fallback](strix/runtime/session_manager.py#L284) independently. Avoid breaking the controller path by forcing inner-loopback binding, as explained in the [PR follow-up](https://github.com/usestrix/strix/pull/1154#issuecomment-5394051347).
 
-### Verification matrix
+### 4B. Runaway protection
 
-| ID | Procedure | Required observations |
+Review [resource and log limits](strix/runtime/docker_client.py#L96) and current budget controls. Propose configurable memory, process and storage limits, visible CLI and TUI warnings near thresholds and bounded input parsing. Surface the active run, the limit involved and the cancellation outcome locally without forwarding events. Measure on representative benign workloads before selecting defaults. Keep existing override and cancellation workflows clear. Defer invasive scheduler changes if existing controls suffice.
+
+**Check.** Use small fixture limits, cancellation and synthetic oversized inputs. Check that the operator sees an intelligible outcome, run data remains readable and ordinary workflows still work. No live exhaustion testing.
+
+### 4C. Retained integration compatibility
+
+Review viewer authorization, proxy connectivity, local account removal, Git, MCP and skill discovery individually. Check that saved state cannot grant a new host mount or internal network exception. Separate any change that could alter a retained capability. Document the reason, alternatives and expected behavior before seeking approval for that change.
+
+## Phase 5 — Local builds and supply-chain maintenance
+
+**D11. Medium, split by artifact family.** Keep all build, packaging and verification steps local. Never run unreviewed upstream workflows locally as a substitute for disabling hosted Actions.
+
+1. Inventory [Python constraints](pyproject.toml#L78), the lockfile, [rolling images and downloads](containers/Dockerfile#L6), OS packages, Go and npm dependencies, browser binaries, UI assets and [runtime image selection](strix/config/settings.py#L213). Record artifact versions, digests, platform and source revision.
+2. Pin reviewed inputs and verify checksums or available publisher provenance. Replace mutable online bootstrap inputs. Where a complete OS snapshot is impractical, freeze the reviewed final image by digest and record the rebuild limitation. The locally generated sandbox CA is the only intentional private key in the image. Keep unrelated credentials out of layers and logs.
+3. Extend the baseline five-day Python cutoff to a 14-day routine release age across families. Flag known vulnerabilities for manual maintainer review. Keep updates, expedited exceptions and merging manual. Record affected versions, advisory, fix provenance, regression scope and manual decision for expedited fixes.
+4. Keep separate build inputs and runtime state. Record how to build locally, verify the approved inventory, restore the previous set and review new upstream changes from `downstream`. Confirm that `origin` points to the fork before publication. Review license and attribution obligations for redistributed artifacts.
+
+**Check.** Verify the local package and image against the inventory, test missing or mismatched artifacts without automatic replacement, and confirm that the previous approved set can be restored. Do not claim reproducibility unless independently established.
+
+## Phase 6 — Optional additional verification
+
+**D12. Extra assurance.** Narrow checks above belong to their individual changes. A full independent rehearsal and second clean run are optional. If skipped, state which properties are unverified. Keep observations outside the component being checked where possible.
+
+| ID | Benign check | Expected observation |
 | --- | --- | --- |
-| V1. Topology | Record the hypervisor's effective device, share, network and forwarding settings. Compare them with guest mounts, Docker endpoint identity, container configuration, listeners and capabilities. | Only documented attachments exist. The controller sees the guest daemon. The sandbox has no daemon socket or controller state. No workstation socket, credential agent or directory is forwarded. |
-| V2. Files | Place distinct dummy markers in a host-only test directory, the input snapshot, controller-only state and guest scratch. Record the original digests. Attempt ordinary reads and writes from the intended roles. | Allowed reads and scratch writes succeed. Host-only files remain invisible, controller data stays out of the sandbox, the snapshot stays unchanged and the host digest comparison is clean. |
-| V3. Host effects | From outside the guest, compare the designated host fixture, Docker inventory, trust-store fingerprint list and expected VM storage before and after the run. Review any background changes separately. | No unexplained host changes, new workstation containers, certificate additions or writes outside the expected VM and export locations. |
-| V4. Network | Observe DNS and flows outside the guest. Use authorized lab listeners representing an approved endpoint, a denied peer and an alternate port. Exercise each role separately, including IPv6 where enabled. Check a permitted request first to validate the observer. | The permitted request arrives. Deliberate negative controls are blocked and visible to the observer. Application traffic stays within the approved set. Record any shared reachability. If IPv6 is disabled, verify that state. |
-| V5. Privacy | Observe first launch, preflight, a fixed dummy exchange, secondary model calls, error, cancellation and shutdown. Simulate an unavailable model and missing image. Inspect local files for dummy secret markers. | No unsolicited DNS queries or attempted contact with public services, including blocked attempts. No fallback on failure. Only approved inference sees the intended dummy input. No marker in logs, saved settings or exports. |
-| V6. State | Supply benign fixtures with an extra workspace path, unapproved URL, changed snapshot or saved run from another guest. Exercise supported flags and alternate entry points. | Rejection occurs before new mounts, file transfers, helper launches or network requests. Valid local inputs still work. |
-| V7. Limits and cleanup | Use tiny test quotas, mocked agent requests, a cancelled job and a controlled startup failure. Inspect actual resource settings and any remaining containers or listeners. | Work stops cleanly at the configured budget. No stale listener, exposed credential, orphaned workload or silent relaxation of a control. |
-| V8. Export and reset | Export one reviewed text report. Include harmless rejected fixtures such as a link and an oversized file in separate cases. Destroy the guest and launch a fresh one. | Only the selected regular file and agreed metadata arrive. Rejected batches leave no partial export. The fresh guest contains no previous markers, history, credentials or proxy key. |
+| V1 | Compare OrbStack attachments, nested daemon identity, capabilities, sockets and listeners with the manifest. | Only intended direct attachments. Document remaining privileged access separately. |
+| V2 | Use disposable files in allowed, read-only and unshared locations. Compare digests before and after. | Only explicitly writable fixtures change. No personal data is used. |
+| V3 | Observe workstation Docker resources, host trust fingerprints and fixture directories. | All changes explained by approved outer containers, storage, ports and mounts. |
+| V4 | Compare allowed and denied internal dummy services, public access, IPv4, IPv6 and DNS from both roles. | Allowed controls succeed. Denied controls are independently observed and blocked. Record any indistinguishable traffic. |
+| V5 | Observe startup, UI, errors, shutdown and one feature at a time. | No analytics, Strix Cloud or update requests, even blocked ones. Inference follows launch choice or build default. Intended feature traffic is identified. |
+| V6 | Resume a synthetic session after recreation and present an obsolete path or service grant. | History and permitted work survive. Old metadata grants no new access. |
+| V7 | Exercise tiny budgets, cancellation, proxy restart and a benign startup failure. | Clear diagnostics, retained state, no unexplained listeners or new certificate trust on the Mac. |
+| V8 | Remove only disposable fixtures, recreate containers and compare with the retention manifest. | Intended persisted state remains. Temporary material and unrelated credentials are absent. |
 
-### Evidence and release decision
-
-Record one row per check with the candidate commit, artifact digests, VM template revision, policy version, role, expected result, observed result, redacted evidence location, reviewer and status. Use **pass**, **fail**, **untested** or **excluded with reason**. A disabled optional feature still requires an absence check. Keep raw captures private and delete them on the agreed schedule.
-
-Repeat the matrix from a second clean guest. Fail closed if observations are missing, the positive control fails, any required check remains untested or an unexpected side effect is unexplained. A lab result establishes only the tested lab boundary. Before connected use, repeat the relevant checks under the intended network policy with harmless substitutes. Rerun affected checks after any change to the hypervisor, template, artifacts, permissions, model routing or network rules.
-
-The final review should explicitly name remaining trust in the hypervisor, guest Docker daemon, private model service, exported content and third-party artifacts. A successful rehearsal demonstrates the observed configuration. It cannot prove the absence of all future escapes or unwanted behavior.
+For each check, record the candidate commit, artifact digests, effective configuration, role, expected and observed behavior, evidence location and status. Distinguish passed, failed, untested and excluded checks. Keep raw records private. A clean rehearsal supports claims about that configuration only. It cannot certify privileged DinD as a complete host boundary.
