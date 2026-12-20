@@ -9,11 +9,8 @@ from rich.panel import Panel
 from rich.text import Text
 
 from strix.config import IntegrationSettings, codex, load_settings
-from strix.interface.utils import (
-    check_docker_connection,
-    image_exists,
-    process_pull_line,
-)
+from strix.interface.utils import check_docker_connection
+from strix.runtime.local_image import local_image_id
 
 
 logger = logging.getLogger(__name__)
@@ -184,53 +181,16 @@ def check_docker_installed() -> None:
     logger.debug("Docker CLI present")
 
 
-def pull_docker_image() -> None:
+def require_local_image() -> None:
     from docker.errors import DockerException
 
-    console = Console()
     client = check_docker_connection()
-
-    image = load_settings().runtime.image
-
-    if image_exists(client, image):
-        logger.debug("Docker image already present locally: %s", image)
-        return
-
-    logger.info("Pulling docker image: %s", image)
-    console.print()
-    console.print(f"[dim]Pulling image[/] {image}")
-    console.print("[dim yellow]This only happens on first run and may take a few minutes...[/]")
-    console.print()
-
-    with console.status("[bold cyan]Downloading image layers...", spinner="dots") as status:
-        try:
-            layers_info: dict[str, str] = {}
-            last_update = ""
-
-            for line in client.api.pull(image, stream=True, decode=True):
-                last_update = process_pull_line(line, layers_info, status, last_update)
-
-        except DockerException as e:
-            logger.debug("Failed to pull docker image %s", image, exc_info=True)
-            console.print()
-            error_text = Text()
-            error_text.append("FAILED TO PULL IMAGE", style="bold red")
-            error_text.append("\n\n", style="white")
-            error_text.append(f"Could not download: {image}\n", style="white")
-            error_text.append(str(e), style="dim red")
-
-            panel = Panel(
-                error_text,
-                title="[bold white]STRIX",
-                title_align="left",
-                border_style="red",
-                padding=(1, 2),
-            )
-            console.print(panel, "\n")
-            sys.exit(1)
-
-    logger.info("Docker image %s ready", image)
-    success_text = Text()
-    success_text.append("Docker image ready", style="#22c55e")
-    console.print(success_text)
-    console.print()
+    try:
+        identifier = local_image_id(client, load_settings().runtime.image)
+    except (ValueError, DockerException) as exc:
+        panel = Panel(Text(str(exc)), title="SANDBOX IMAGE UNAVAILABLE", border_style="red")
+        Console().print(panel)
+        raise SystemExit(1) from exc
+    finally:
+        client.close()
+    logger.debug("Local Docker image %s available", identifier)

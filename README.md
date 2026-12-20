@@ -96,43 +96,11 @@ Strix are autonomous AI penetration testing agents that act just like real hacke
 - **Bug Bounty Automation** - Automate bug bounty research and generate PoCs for faster reporting
 - **CI/CD Integration** - Run tests in CI/CD to block vulnerabilities before reaching production
 
-## 🚀 Quick Start
+## Local builds and updates
 
-**Prerequisites:**
-- Docker (running)
-- An LLM API key from any [supported provider](https://docs.strix.ai/llm-providers/overview) (OpenAI, Anthropic, Google, etc.)
+This fork has no public installer, automatic version check or self-update. Use a reviewed local build and provision the sandbox image in the selected daemon before use. The default `STRIX_IMAGE` is `strix-sandbox:dev`, matching the local build helper. Prefer an independently verified image ID for repeatable use. A missing image stops startup.
 
-### Installation & First Scan
-
-```bash
-# Install Strix
-curl -sSL https://strix.ai/install | bash
-
-# Configure your AI provider
-export STRIX_LLM="vercel_ai_gateway/zai/glm-5.3"   # Vercel AI Gateway
-# export STRIX_LLM="openrouter/z-ai/glm-5.3"       # OpenRouter
-export LLM_API_KEY="your-api-key"
-
-# Run your first security assessment
-strix --target ./app-directory
-```
-
-> [!NOTE]
-> First run automatically pulls the sandbox Docker image. Results are saved to `strix_runs/<run-name>`
-
-### Updating
-
-```bash
-# Self-update the standalone binary to the latest release
-strix --update
-
-# ...or re-run the installer
-curl -sSL https://strix.ai/install | bash
-```
-
-Installed with pipx, uv, or pip? `strix --update` prints the matching upgrade command instead (`pipx upgrade strix-agent`, `uv tool upgrade strix-agent`, `pip install --upgrade strix-agent`). Strix also shows a notice with the right command when a new version is available.
-
----
+See the [local distribution notes](HARDENING-PHASE-2.md#2b-local-distribution) and [boundary verification](containers/boundary/README.md). The working test images are fixtures. Full application builds still need supply-chain and certificate review.
 
 ## Ways to Run Strix
 
@@ -284,40 +252,6 @@ Run Strix programmatically without interactive UI using the `-n/--non-interactiv
 ```bash
 strix -n --target https://your-app.com
 ```
-
-### CI/CD (GitHub Actions)
-
-Strix can be added to your pipeline to run a security test on pull requests with a lightweight GitHub Actions workflow:
-
-```yaml
-name: strix-penetration-test
-
-on:
-  pull_request:
-
-jobs:
-  security-scan:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      - name: Install Strix
-        run: curl -sSL https://strix.ai/install | bash
-
-      - name: Run Strix
-        env:
-          STRIX_LLM: ${{ secrets.STRIX_LLM }}
-          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-
-        run: strix -n -t ./ --scan-mode quick
-```
-
-> [!TIP]
-> In CI pull request runs, Strix automatically scopes quick reviews to changed files, which is why the
-> checkout above fetches full history. See the
-> [CI/CD documentation](https://docs.strix.ai/integrations/github-actions) for the details.
 
 ### Configuration
 

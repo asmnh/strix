@@ -40,11 +40,8 @@ If unsure and the user has (or will create) an app.strix.ai account, prefer **Cl
 
 ## Prerequisites
 
-1. **Docker running** — check with `docker info`. The first scan pulls the sandbox image automatically.
-2. **Strix installed** — check with `strix --version`. Install if missing:
-   ```bash
-   curl -sSL https://strix.ai/install | bash   # or: pipx install strix-agent
-   ```
+1. The selected Docker daemon must already contain the reviewed sandbox image.
+2. Use the reviewed local build of this fork. Stop if it is unavailable.
 3. **LLM configured** — two environment variables:
    ```bash
    export STRIX_LLM="openrouter/z-ai/glm-5.3"      # any LiteLLM model id (openai/..., anthropic/..., openrouter/...)

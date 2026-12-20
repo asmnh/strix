@@ -75,8 +75,7 @@ Strix uses a graph of specialized agents for comprehensive security testing:
 
 <CodeGroup>
 ```bash Vercel AI Gateway
-# Install
-curl -sSL https://strix.ai/install | bash
+# Requires the reviewed local build and an existing local sandbox image
 
 # Configure
 export STRIX_LLM="vercel_ai_gateway/zai/glm-5.3"
@@ -87,8 +86,7 @@ strix --target ./your-app
 ```
 
 ```bash OpenRouter
-# Install
-curl -sSL https://strix.ai/install | bash
+# Requires the reviewed local build and an existing local sandbox image
 
 # Configure
 export STRIX_LLM="openrouter/z-ai/glm-5.3"

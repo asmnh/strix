@@ -1,6 +1,6 @@
 ---
 title: "Quick Start"
-description: "Install Strix and run your first security scan"
+description: "Check local Strix availability and run your first security scan"
 ---
 
 ## Prerequisites
@@ -8,20 +8,9 @@ description: "Install Strix and run your first security scan"
 - Docker (running)
 - An LLM API key from any [supported provider](/llm-providers/overview) (OpenAI, Anthropic, Google, etc.)
 
-## Installation
+## Local distribution
 
-<Tabs>
-  <Tab title="curl">
-    ```bash
-    curl -sSL https://strix.ai/install | bash
-    ```
-  </Tab>
-  <Tab title="pipx">
-    ```bash
-    pipx install strix-agent
-    ```
-  </Tab>
-</Tabs>
+Use a reviewed local build of this fork. Preload the selected daemon with the reviewed sandbox image. The default is `strix-sandbox:dev`. Missing images stop startup. See the repository's HARDENING-PHASE-2.md for build limits and manual maintenance.
 
 ## Configuration
 
@@ -50,7 +39,7 @@ strix --target ./your-app
 ```
 
 <Note>
-First run pulls the Docker sandbox image automatically. Results are saved to `strix_runs/<run-name>`.
+Results are saved to `strix_runs/<run-name>`.
 </Note>
 
 ## Target Types

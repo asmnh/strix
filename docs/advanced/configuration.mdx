@@ -205,8 +205,8 @@ affecting the agents that do the actual testing.
 
 ## Docker Configuration
 
-<ParamField path="STRIX_IMAGE" default="ghcr.io/usestrix/strix-sandbox:1.4.2" type="string">
-  Docker image to use for the sandbox container.
+<ParamField path="STRIX_IMAGE" default="strix-sandbox:dev" type="string">
+  Locally available Docker image or image ID. No registry pull is attempted.
 </ParamField>
 
 <ParamField path="DOCKER_HOST" type="string">

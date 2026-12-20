@@ -21,8 +21,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install Strix
-        run: curl -sSL https://strix.ai/install | bash
+      - name: Check local Strix availability
+        run: command -v strix
 
       - name: Run Security Scan
         env:
