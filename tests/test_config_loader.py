@@ -77,13 +77,15 @@ def test_read_json_overrides_missing_file(tmp_path: Path) -> None:
 def test_read_json_overrides_corrupt_json(tmp_path: Path) -> None:
     path = tmp_path / "cli-config.json"
     path.write_text("{not valid json", encoding="utf-8")
-    assert loader._read_json_overrides(path) == {}
+    with pytest.raises(ValueError):
+        loader._read_json_overrides(path)
 
 
 def test_read_json_overrides_non_dict_env(tmp_path: Path) -> None:
     path = tmp_path / "cli-config.json"
     path.write_text(json.dumps({"env": ["not", "a", "dict"]}), encoding="utf-8")
-    assert loader._read_json_overrides(path) == {}
+    with pytest.raises(TypeError):
+        loader._read_json_overrides(path)
 
 
 def test_read_json_overrides_maps_to_nested_settings(tmp_path: Path) -> None:
@@ -440,7 +442,7 @@ def test_persist_current_empty_primary_alias_does_not_save_sibling(
     assert json.loads(target.read_text(encoding="utf-8")) == {"env": {"PERPLEXITY_API_KEY": "pplx"}}
 
 
-def test_persist_current_replaces_corrupt_file(
+def test_persist_current_preserves_corrupt_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     target = tmp_path / "cli-config.json"
@@ -448,9 +450,21 @@ def test_persist_current_replaces_corrupt_file(
     loader.apply_config_override(target)
     monkeypatch.setenv("STRIX_LLM", "env-model")
 
-    loader.persist_current()
+    with pytest.raises(ValueError):
+        loader.persist_current()
+    assert target.read_text() == "{not json"
 
-    assert json.loads(target.read_text(encoding="utf-8")) == {"env": {"STRIX_LLM": "env-model"}}
+
+def test_preserve_unrecognized_preferences(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = tmp_path / "custom.json"
+    target.write_text(json.dumps({"ui": {"theme": "dark"}, "env": {"FUTURE_SETTING": "keep"}}))
+    loader.apply_config_override(target)
+    monkeypatch.setenv("STRIX_LLM", "fixture")
+    loader.persist_current()
+    assert json.loads(target.read_text()) == {
+        "ui": {"theme": "dark"},
+        "env": {"FUTURE_SETTING": "keep", "STRIX_LLM": "fixture"},
+    }
 
 
 @pytest.mark.parametrize(
@@ -512,3 +526,42 @@ def test_persist_current_sets_0600_mode(tmp_path: Path, monkeypatch: pytest.Monk
     loader.persist_current()
 
     assert target.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize(
+    ("base", "option"),
+    [
+        ("llm_api_base", "LLM_EXTRA_HEADERS"),
+        ("OPENAI_BASE_URL", "LLM_EXTRA_BODY"),
+        ("LLM_API_BASE", "DEDUPE_LLM_API_KEY"),
+        ("DEDUPE_LLM_API_BASE", "DEDUPE_LLM_EXTRA_HEADERS"),
+        ("ACTION_APPROVAL_API_BASE", "ACTION_APPROVAL_API_KEY"),
+    ],
+)
+def test_route_change_requires_review_of_stored_options(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base: str, option: str
+) -> None:
+    path = tmp_path / "cli-config.json"
+    original = json.dumps(
+        {"env": {"LLM_API_BASE": "http://127.0.0.1:8000", option: "marker-sensitive"}}
+    )
+    path.write_text(original)
+    loader.apply_config_override(path)
+    monkeypatch.setenv(base, "http://127.0.0.1:9000")
+    with pytest.raises(loader.InferenceError, match=option) as error:
+        loader.persist_current()
+    assert "marker-sensitive" not in str(error.value)
+    assert path.read_text() == original
+    monkeypatch.setenv(option, "{}" if "EXTRA" in option else "replacement")
+    loader.persist_current()
+    assert json.loads(path.read_text())["env"][base.upper()] == "http://127.0.0.1:9000"
+
+
+def test_duplicate_settings_preserved_for_review(tmp_path: Path) -> None:
+    target = tmp_path / "cli-config.json"
+    original = json.dumps({"env": {"llm_api_key": "first", "LLM_API_KEY": "second"}})
+    target.write_text(original)
+    loader.apply_config_override(target)
+    with pytest.raises(ValueError, match="duplicate"):
+        loader.persist_current()
+    assert target.read_text() == original

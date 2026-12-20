@@ -12,6 +12,8 @@ Use a unique Compose project name per workspace and the reviewed local images de
 | Storage overlay | Controller and daemon share `/var/lib/strix/staging` at the same path. An inner workload gets only selected per-run subdirectories. | Editable repository trees under `strix_repos/<run>` and read-only spec inputs under `strix_api_specs/<run>`. |
 | [Project overlay](compose.project.yaml) | Set `STRIX_PROJECT_DIR` to an existing absolute host directory. Both outer services see it at `/work/project`, the controller's working directory. Read-only by default. | Set `STRIX_PROJECT_READ_ONLY=false` only for intentional host edits. Writes and deletions affect the original directory immediately. |
 | [Reference overlay](compose.references.yaml) | Set `STRIX_REFERENCE_DIR` to an existing absolute host directory. Only the controller mounts `/work/references`, read-only. | Selected input files can be copied into sessions. Copies and their contents may persist in run history. The original bind stays read-only. |
+| [Optional settings overlay](compose.settings.yaml) | Set `STRIX_SETTINGS_DIR` to an existing private host directory. Only the controller binds it, writable at `/var/lib/strix/settings`. | Replaces the default location for CLI settings, provider auth, lock and default MCP file. Run history, approvals and caches stay in controller state. |
+| [Optional MCP overlay](compose.mcp.yaml) | Set `STRIX_MCP_FILE` to a separate existing regular file on the host. The controller reads it as `/etc/strix-mcp.json`. | Read-only input. The explicit CLI selection still has precedence. Recreate the controller after replacing a single-file bind on the host. |
 | Base volumes | Socket directory shared with the controller and engine storage mounted by DinD. | Separate from history. Losing the engine can lose unsaved work in container layers. |
 
 The storage initializer runs once per startup as root with only CHOWN and FOWNER, no network, socket or host binds. It sets ownership of the two named volume roots to 65532 and mode 0700 without traversing contents. These are persistent, unencrypted files. Keep them private and back them up together. Check the real project's UID and filesystem permissions before granting writes. The initializer never fixes host ownership.
@@ -40,6 +42,16 @@ Used the same local arm64 OrbStack and Docker inputs as [Phase 1A](README.md#ver
 | Grant removal and teardown | Recreated with no host binds. The saved workspace was rejected and history remained readable. The boundary check still passed. Removed the test services and all four scratch volumes and verified no matching containers or volumes remained. |
 
 A synthetic directory stood in for a cloned repository. Actual Git acquisition, full SDK session creation, authentication refresh, interrupted application resume, the viewer and interactive prompts remain unverified. A saved transcript does not restore processes, sockets or unsaved memory.
+
+## Private settings and integration inputs
+
+Use the storage overlay first. Both Phase 3 overlays are optional and independent. Without the settings overlay, the default directory remains `/var/lib/strix/state/.strix`. With it, pre-create a mode 0700 directory writable by the controller (UID 65532 inside Linux). Keep files at 0600. Verify ownership from inside the container as host mappings vary. A directory lets the writer create temporary files, lock and replace records. A writable single-file bind would interfere with replacement.
+
+- Keep canonical host sources disjoint from project, reference and output directories. Inspect the resolved mounts **before** creating any service. A project bind exposes its whole tree to the privileged daemon immediately. Controller checks reject obvious overlaps, including case variants, when loading the application. They cannot detect host symlinks, hard links or other filesystem aliases or revoke a mount. The disconnected boundary checker alone does not run those application checks.
+- Use only a separate, absolute JSON path directly inside the active private directory for `--config` on a dedicated controller. Keep settings, auth and MCP files distinct. Never place secrets in the project to make them accessible. Supply only trusted MCP definitions and helpers, which can run with controller access. A read-only file protects the input from modification. Its contents are still readable by the receiving process.
+- Adding or removing an overlay changes which files the controller reads. There is no migration or deletion. Stop the controller, inspect both stores privately and copy only reviewed files if needed. Avoid concurrent edits and simultaneous autosaves to the same config. Restoring an old token file after rotation may require signing in again. Never include a settings directory or the controller home in report exports.
+
+See [Phase 3 evidence](../../HARDENING-PHASE-3.md#3b-persistence) for the disposable replacement checks.
 
 ## Retention and rollback
 

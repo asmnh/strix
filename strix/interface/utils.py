@@ -1655,7 +1655,11 @@ def check_docker_connection() -> Any:
 
 def validate_config_file(config_path: str) -> Path:
     console = Console()
-    path = Path(config_path)
+    try:
+        path = storage.config_file(Path(config_path))
+    except ValueError as exc:
+        console.print(f"[bold red]Error:[/] {exc}")
+        sys.exit(1)
 
     if not path.exists():
         console.print(f"[bold red]Error:[/] Config file not found: {config_path}")

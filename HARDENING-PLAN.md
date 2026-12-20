@@ -94,6 +94,8 @@ See the [implementation and verification record](HARDENING-PHASE-3.md) for effec
 
 ### 3B. Persistence inventory
 
+See the [persistence implementation and verification record](HARDENING-PHASE-3.md#3b-persistence) and [optional controller mounts](containers/boundary/STORAGE.md#private-settings-and-integration-inputs).
+
 **D07. Preserve the existing persistence mechanisms for retained features.** The baseline has several distinct forms of persistence. Paths below are relative to the controller's home or working directory. This inventory comes from source inspection, without reading any personal configuration.
 
 | Current data and evidence | Purpose and sensitivity | Agreed handling |
@@ -106,7 +108,7 @@ See the [implementation and verification record](HARDENING-PHASE-3.md) for effec
 | [Approval history](strix/interface/tui/approval_history.py#L15), reports and [debug logs](strix/local_logging.py#L161) | Approval replay can include commands and full request bodies. Reports and logs can contain credentials and source. | Preserve history privately. Use restricted permissions, minimize unnecessary diagnostic content and allow deliberate log or report mounts. |
 | [Staged specs and clones](strix/interface/utils.py#L1515) | Temporary sources may disappear when a container is recreated. [Resume checks saved paths](strix/interface/cli_args.py#L534). | Retain needed inputs in project-specific named Docker volumes at stable paths. Document cleanup consequences before removing them. |
 
-**Mount design.** Keep CLI settings (A), provider auth (B) and MCP configuration (D) accessible to the operator. [The writer](strix/utils/secret_files.py#L15) creates a neighboring temporary file and replaces the destination. Use a small private, writable directory for settings and refreshable credentials so replacement and lock files work. Verify single-file mounts for read-only inputs such as MCP configuration. Never share controller secrets with the sandbox or export them with reports. Put resumable staging (F) on named Docker volumes, separate from credentials, caches and unrelated temporary files.
+**Mount design.** Keep CLI settings (A), provider auth (B) and MCP configuration (D) accessible to the operator. [The writer](strix/utils/secret_files.py#L29) creates a neighboring temporary file and replaces the destination. Use a small private, writable directory for settings and refreshable credentials so replacement and lock files work. Verify single-file mounts for read-only inputs such as MCP configuration. Never share controller secrets with the sandbox or export them with reports. Put resumable staging (F) on named Docker volumes, separate from credentials, caches and unrelated temporary files.
 
 **Check.** Use dummy markers to compare a fresh run, repeated launch, interrupted session, credential rotation and container replacement. Confirm long-running refresh where applicable, history and resume with the same grants, and expected secret persistence only in designated settings and authentication files. Check logs and exports for unintended copies. Do not silently drop non-secret preferences or overwrite existing files during migration.
 

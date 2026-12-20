@@ -1,0 +1,13 @@
+# Optional immutable input. Its helper definitions must be trusted by the operator.
+services:
+  controller:
+    environment:
+      STRIX_MCP_FILE: ${STRIX_MCP_FILE:?Select an absolute MCP config file}
+      STRIX_MCP_CONFIG: /etc/strix-mcp.json
+    volumes:
+      - type: bind
+        source: ${STRIX_MCP_FILE:?Select an absolute MCP config file}
+        target: /etc/strix-mcp.json
+        read_only: true
+        bind:
+          create_host_path: false

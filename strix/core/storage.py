@@ -11,6 +11,7 @@ from typing import Any
 
 STATE = Path("/var/lib/strix/state")
 STAGING = Path("/var/lib/strix/staging")
+SETTINGS = Path("/var/lib/strix/settings")
 PROJECT = Path("/work/project")
 REFERENCES = Path("/work/references")
 
@@ -21,6 +22,48 @@ def dedicated() -> bool:
         or "STRIX_NETWORK_POLICY" in os.environ
         or os.environ.get("DOCKER_HOST", "").strip() == "unix:///run/strix-dind/docker.sock"
     )
+
+
+def settings_dir() -> Path:
+    """Only controller state or a dedicated private directory may hold credentials."""
+    if not dedicated():
+        return Path.home() / ".strix"
+    root = STATE / ".strix"
+    if "STRIX_SETTINGS_DIR" in os.environ:
+        root = SETTINGS
+        if not root.is_dir() or root.stat().st_mode & 0o777 != 0o700:
+            raise ValueError("Select an existing private controller settings mount with mode 0700")
+    for secret in ("STRIX_SETTINGS_DIR", "STRIX_MCP_FILE"):
+        if secret not in os.environ:
+            continue
+        # Conservative for case-insensitive macOS host paths. Still check aliases on the host.
+        source = Path(os.environ[secret].casefold())
+        if not source.is_absolute() or ".." in source.parts or source == Path("/"):
+            raise ValueError(f"{secret} must be a dedicated absolute path")
+        for grant in ("STRIX_PROJECT_DIR", "STRIX_REFERENCE_DIR"):
+            if grant in os.environ:
+                shared = Path(os.environ[grant].casefold())
+                if (
+                    ".." in shared.parts
+                    or not shared.is_absolute()
+                    or source.is_relative_to(shared)
+                    or shared.is_relative_to(source)
+                ):
+                    raise ValueError(f"Keep {secret} separate from {grant}")
+    if root.resolve() != root:
+        raise ValueError("Controller settings directory must not use links")
+    return root
+
+
+def config_file(path: Path) -> Path:
+    if dedicated() and (
+        path.parent != settings_dir()
+        or path.resolve() != path
+        or path.name.casefold() in {"subscription-auth.json", "mcp-servers.json"}
+        or path.suffix != ".json"
+    ):
+        raise ValueError("Use a separate JSON file in the controller settings directory")
+    return path
 
 
 def component(value: str) -> str:

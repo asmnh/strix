@@ -167,7 +167,7 @@ strix -n --target https://your-app.com
 
 The standard controller requires an explicit private model endpoint and a compatible model name. Review the [inference rules and verification record](HARDENING-PHASE-3.md) before selecting a provider. The optional `--inference-mode private|hosted` flag overrides the controller build for a single invocation, including a resume. Hosted inference and provider login require hosted permission. The login command accepts the flag after `auth login`.
 
-The CLI and TUI automatically save recognized settings, including keys and extra headers, in the controller's `~/.strix/cli-config.json` or the selected configuration file. This is sensitive plaintext. The launch permission is separate and is never saved as a preference.
+The CLI and TUI automatically save recognized settings, including keys and extra headers, in the controller's `~/.strix/cli-config.json` or the selected configuration file. This is sensitive plaintext. The launch permission is separate and is never saved as a preference. The [controller storage guide](containers/boundary/STORAGE.md#private-settings-and-integration-inputs) explains how to select a private settings directory and a separate read-only MCP file. Keep both outside project and export directories.
 
 #### Connect your own MCP servers
 

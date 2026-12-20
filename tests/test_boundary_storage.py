@@ -157,6 +157,47 @@ def test_staged_repository_is_run_specific() -> None:
         storage.check_resume(state, "one", restore_files=True)
 
 
+def test_settings_are_controller_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert storage.settings_dir() == storage.STATE / ".strix"
+    private = storage.STATE.parent / "private"
+    private.mkdir(mode=0o700)
+    monkeypatch.setattr(storage, "SETTINGS", private)
+    monkeypatch.setenv("STRIX_SETTINGS_DIR", "/host/private")
+    private.chmod(0o755)
+    with pytest.raises(ValueError):
+        storage.settings_dir()
+    private.chmod(0o700)
+    assert storage.config_file(private / "custom.json") == private / "custom.json"
+    for path in (
+        storage.PROJECT / "custom.json",
+        storage.STAGING / "copy.json",
+        private / "subscription-auth.json",
+        private / "mcp-servers.json",
+    ):
+        with pytest.raises(ValueError):
+            storage.config_file(path)
+    (private / "link.json").symlink_to(storage.PROJECT / "bad.json")
+    with pytest.raises(ValueError):
+        storage.config_file(private / "link.json")
+    with pytest.raises(ValueError):
+        storage.mount_source(private, "source", "demo")
+    monkeypatch.setenv("STRIX_MCP_FILE", "/host/docs/config.json")
+    with pytest.raises(ValueError):
+        storage.settings_dir()
+    monkeypatch.delenv("STRIX_MCP_FILE")
+    for path_str in (
+        "/host/one",
+        "/Host/One/config",
+        "/host/one/settings",
+        "/host",
+        "relative",
+        "/host/one/../two",
+    ):
+        monkeypatch.setenv("STRIX_SETTINGS_DIR", path_str)
+        with pytest.raises(ValueError):
+            storage.settings_dir()
+
+
 def test_specs_restored_once_and_read_only() -> None:
     staged = storage.staging_dir("strix_api_specs", "one")
     staged.mkdir(parents=True)

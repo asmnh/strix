@@ -21,6 +21,7 @@ def _lowercase(value: object) -> object:
 
 
 _BASE_CONFIG = SettingsConfigDict(
+    hide_input_in_errors=True,
     case_sensitive=False,
     populate_by_name=True,
     extra="ignore",

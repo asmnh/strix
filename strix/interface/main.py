@@ -443,6 +443,9 @@ def main() -> None:
     except inference.InferenceError as exc:
         _print_error_panel("INFERENCE POLICY", str(exc))
         sys.exit(1)
+    except (OSError, TypeError, ValueError):
+        _print_error_panel("CONFIGURATION", "Check settings format, file permissions and paths.")
+        sys.exit(1)
     start_import_warmup()
     _fall_back_to_headless(args)
 
