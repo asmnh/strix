@@ -1,3 +1,4 @@
+import io
 import ipaddress
 import json
 import logging
@@ -22,6 +23,7 @@ from strix.config import load_settings
 from strix.core import storage
 from strix.interface.terminal_text import sanitize_terminal_text
 from strix.utils.api_spec import detect_spec_format
+from strix.utils.input_limits import byte_limit, read_limited
 
 
 logger = logging.getLogger(__name__)
@@ -1241,17 +1243,18 @@ def read_target_list_file(path_str: str) -> list[str]:
         raise ValueError(f"Target list file '{path_str}' is not an existing file.")
 
     try:
-        targets = [
-            target
-            for line in path.read_text(encoding="utf-8-sig").splitlines()
-            if (target := line.strip()) and not target.startswith("#")
-        ]
+        targets = []
+        for line in io.StringIO(read_limited(path).decode("utf-8-sig"), newline=None):
+            target = line.strip()
+            if target and not target.startswith("#"):
+                targets.append(target)
+                if len(targets) > 10000:
+                    raise ValueError("At most 10000 targets per list. Split this input.")
     except UnicodeDecodeError as e:
         raise ValueError(f"Target list file '{path_str}' must be valid UTF-8 text: {e!s}") from e
     except OSError as e:
         raise ValueError(f"Failed to read target list file '{path_str}': {e!s}") from e
 
-    targets = [target for target in targets if target]
     if not targets:
         raise ValueError(f"Target list file '{path_str}' is empty.")
     return targets
@@ -1670,9 +1673,8 @@ def validate_config_file(config_path: str) -> Path:
         sys.exit(1)
 
     try:
-        with path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
-    except json.JSONDecodeError as e:
+        data = json.loads(read_limited(path))
+    except (ValueError, OSError, RecursionError) as e:
         console.print(f"[bold red]Error:[/] Invalid JSON in config file: {e}")
         sys.exit(1)
 
@@ -1756,12 +1758,15 @@ def resolve_workspace_files(specs: list[str] | None) -> list[dict[str, str]]:
 def read_workspace_files(workspace_files: list[dict[str, str]] | None) -> list[dict[str, Any]]:
     """Read resolved workspace files into engine ``extra_files`` entries."""
     entries: list[dict[str, Any]] = []
+    remaining = byte_limit("STRIX_WORKSPACE_MAX_BYTES", 64 * 1024 * 1024)
     for workspace_file in workspace_files or []:
         source = storage.input_file(Path(workspace_file["source_path"]))
+        data = read_limited(source, remaining)
+        remaining -= len(data)
         entries.append(
             {
                 "workspace_path": workspace_file["workspace_path"],
-                "content": source.read_bytes(),
+                "content": data,
             }
         )
     return entries

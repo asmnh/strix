@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 import pytest
 import requests
@@ -209,8 +209,15 @@ class _FakeResponse:
         self.status_code = status_code
         self._payload = payload
 
-    def json(self) -> Any:
-        return self._payload
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        pass
+
+    def iter_content(self, chunk_size: int) -> list[bytes]:
+        raw = json.dumps(self._payload).encode()
+        return [raw[i : i + chunk_size] for i in range(0, len(raw), chunk_size)]
 
 
 def test_fetch_postman_collection_unwraps(monkeypatch: pytest.MonkeyPatch) -> None:

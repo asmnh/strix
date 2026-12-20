@@ -200,9 +200,12 @@ def build_targets_info(args: argparse.Namespace) -> None:
     """
     args.targets_info = []
     targets = list(args.target or [])
+    if len(targets) > 10000:
+        raise ValueError("At most 10000 targets per run.")
     for target_list_path in args.target_list or []:
         targets.extend(read_target_list_file(target_list_path))
-
+        if len(targets) > 10000:
+            raise ValueError("At most 10000 targets per run. Split the target lists.")
     for target in targets:
         try:
             target_type, target_dict = infer_target_type(target)

@@ -64,6 +64,7 @@ from strix.core.sessions import open_agent_session
 from strix.local_logging import set_scan_id, setup_scan_logging
 from strix.report.state import get_global_report_state
 from strix.runtime import session_manager
+from strix.runtime.limits import LimitNotices
 from strix.tools.finish.tool import finish_scan
 from strix.tools.output_store import (
     WORKSPACE_SPILL_DIR,
@@ -451,15 +452,26 @@ async def run_strix_scan(
         root_id = uuid.uuid4().hex[:8]
 
     logger.info("Bringing up sandbox session for scan %s", scan_id)
-    bundle = await session_manager.create_or_reuse(
-        scan_id,
-        image=image,
-        local_sources=local_sources or [],
-        extra_files=extra_files,
-        status_sink=status_sink,
-        proxy=proxy,
-        proxy_upstream=proxy_upstream,
-    )
+    notices = LimitNotices(scan_id, run_dir, status_sink)
+    try:
+        bundle = await session_manager.create_or_reuse(
+            scan_id,
+            image=image,
+            local_sources=local_sources or [],
+            extra_files=extra_files,
+            status_sink=status_sink,
+            proxy=proxy,
+            proxy_upstream=proxy_upstream,
+        )
+    except BaseException as exc:
+        reason = (
+            "Cancellation during setup"
+            if isinstance(exc, (asyncio.CancelledError, KeyboardInterrupt))
+            else "Sandbox setup stopped"
+        )
+        notices.notify(f"{reason}. Cleanup unconfirmed, check the selected daemon.")
+        teardown_logging()
+        raise
     report("Waiting for the first model response")
     logger.info("Sandbox ready for scan %s", scan_id)
 
@@ -479,7 +491,8 @@ async def run_strix_scan(
 
     sessions_to_close: list[SQLiteSession] = []
     mcp_registry: McpRegistry | None = None
-
+    monitor = asyncio.create_task(notices.monitor(bundle.get("client"), sandbox_session))
+    interrupted = False
     try:
         targets = scan_config.get("targets") or []
         scan_mode = str(scan_config.get("scan_mode") or "deep")
@@ -524,6 +537,7 @@ async def run_strix_scan(
             interactive=interactive,
             budget_policy=budget_policy,
             record_tool_timings=settings.recording.run_record_timings,
+            notices=notices,
         )
         coordinator.set_budget_limit_setter(hooks.set_max_budget_usd)
         if interactive and budget_policy != "pause":
@@ -794,6 +808,7 @@ async def run_strix_scan(
     except BudgetExceededError as exc:
         logger.info("Scan %s stopped: %s", scan_id, exc)
         _note_exit_reason("budget_exceeded")
+        notices.notify("Run stopped at the configured USD budget.")
         if root_id is not None:
             with contextlib.suppress(Exception):
                 await coordinator.set_status(root_id, "stopped")
@@ -812,6 +827,8 @@ async def run_strix_scan(
                 await coordinator.set_status(root_id, "stopped")
         return None
     except (asyncio.CancelledError, KeyboardInterrupt):
+        interrupted = True
+        notices.notify("Cancellation requested. Stopping child tasks.")
         logger.info("Scan %s interrupted by the user", scan_id)
         if root_id is not None:
             with contextlib.suppress(Exception):
@@ -824,13 +841,19 @@ async def run_strix_scan(
                 await coordinator.set_status(root_id, "failed")
         raise
     finally:
+        monitor.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await monitor
         coordinator.action_approvals.block_pending()
         configure_spill_writer(None)
         # Settle descendants before closing sessions: on a clean finish a child
         # can still be mid-turn, and closing its session underneath it crashes it.
         if root_id is not None:
-            with contextlib.suppress(Exception):
+            try:
                 await coordinator.cancel_descendants(root_id)
+            except Exception:
+                logger.exception("Child cancellation failed")
+                notices.notify("Child cancellation could not be confirmed.")
         for s in sessions_to_close:
             with contextlib.suppress(Exception):
                 s.close()
@@ -841,6 +864,9 @@ async def run_strix_scan(
             await coordinator._maybe_snapshot()
         if cleanup_on_exit:
             logger.info("Tearing down sandbox session for scan %s", scan_id)
-            await session_manager.cleanup(scan_id)
+            disposition = await session_manager.cleanup(scan_id)
+            notices.cleanup(disposition, interrupted=interrupted)
+        elif interrupted:
+            notices.notify("Sandbox cleanup left to caller.")
         logger.info("Strix scan %s done", scan_id)
         teardown_logging()

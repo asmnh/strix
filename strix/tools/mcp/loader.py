@@ -23,6 +23,7 @@ from pydantic import ValidationError
 
 from strix.core import storage
 from strix.tools.mcp.config import McpConnectionConfig
+from strix.utils.input_limits import read_limited
 
 
 logger = logging.getLogger(__name__)
@@ -114,8 +115,8 @@ def load_user_mcp_configs(path: Path | None = None) -> list[McpConnectionConfig]
         return []
 
     try:
-        raw = json.loads(source.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        raw = json.loads(read_limited(source))
+    except (OSError, ValueError, RecursionError):
         logger.warning("Could not read MCP config at %s; ignoring it", source)
         return []
 

@@ -6,6 +6,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from strix.utils.input_limits import byte_limit, read_limited
+
 
 SECRET_FILE_MODE = 0o600
 
@@ -15,11 +17,11 @@ def read_secret_object(path: Path) -> dict[str, Any]:
     if path.is_symlink():
         raise ValueError(f"Refusing a linked secret file: {path}")
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(read_limited(path))
     except FileNotFoundError:
         return {}
-    except ValueError:
-        raise ValueError(f"Invalid JSON in {path}. Repair it before continuing.") from None
+    except (ValueError, RecursionError):
+        raise ValueError(f"Invalid or oversized JSON in {path}. Check format and size.") from None
     if not isinstance(data, dict):
         raise TypeError(f"Expected a JSON object in {path}")
     return data
@@ -28,6 +30,8 @@ def read_secret_object(path: Path) -> dict[str, Any]:
 def write_secret_text(path: Path, text: str) -> None:
     if path.is_symlink():
         raise ValueError(f"Refusing a linked secret file: {path}")
+    if len(text.encode()) > byte_limit():
+        raise ValueError(f"Store exceeds STRIX_INPUT_MAX_BYTES: {path}")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     tmp = Path(name)

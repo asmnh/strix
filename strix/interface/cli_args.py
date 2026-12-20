@@ -21,6 +21,7 @@ from strix.interface.utils import (
 )
 from strix.report.runs import list_run_summaries
 from strix.skills import SKILLS_DIR_ENV, env_skill_dirs, validate_requested_skills
+from strix.utils.input_limits import read_limited
 from strix.version import get_version
 
 
@@ -368,10 +369,9 @@ Examples:
     if args.instruction_file:
         instruction_path = Path(args.instruction_file)
         try:
-            with storage.input_file(instruction_path).open(encoding="utf-8") as f:
-                args.instruction = f.read().strip()
-                if not args.instruction:
-                    parser.error(f"Instruction file '{instruction_path}' is empty")
+            args.instruction = read_limited(storage.input_file(instruction_path)).decode().strip()
+            if not args.instruction:
+                parser.error(f"Instruction file '{instruction_path}' is empty")
         except Exception as e:
             parser.error(f"Failed to read instruction file '{instruction_path}': {e}")
 

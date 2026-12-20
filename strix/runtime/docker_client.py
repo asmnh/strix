@@ -24,6 +24,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import re
 import uuid
 from typing import Any, cast
 
@@ -46,6 +47,7 @@ from docker.types import Mount as DockerSDKMount  # type: ignore[import-untyped,
 from requests.exceptions import RequestException
 
 from strix.core.network import sandbox_network
+from strix.runtime.limits import docker_limits
 from strix.runtime.local_image import local_image_id, verify_sandbox_ca
 
 
@@ -104,30 +106,6 @@ def _verify_or_discard(container: Any, image: str) -> None:
         raise
 
 
-def _apply_resource_limits(create_kwargs: dict[str, Any]) -> None:
-    """Apply optional cgroup resource caps from the environment. Unset/blank
-    values leave docker's default (unbounded), so this is opt-in per host."""
-    mem_limit = os.environ.get("STRIX_SANDBOX_MEM_LIMIT", "").strip()
-    if mem_limit:
-        create_kwargs["mem_limit"] = mem_limit
-
-    shm_size = os.environ.get("STRIX_SANDBOX_SHM_SIZE", "").strip()
-    if shm_size:
-        create_kwargs["shm_size"] = shm_size
-
-    cpus = os.environ.get("STRIX_SANDBOX_CPUS", "").strip()
-    if cpus:
-        with contextlib.suppress(ValueError, OverflowError):
-            nano_cpus = int(float(cpus) * 1_000_000_000)
-            if 0 < nano_cpus <= 2**63 - 1:
-                create_kwargs["nano_cpus"] = nano_cpus
-
-    pids_limit = os.environ.get("STRIX_SANDBOX_PIDS_LIMIT", "").strip()
-    if pids_limit:
-        with contextlib.suppress(ValueError):
-            create_kwargs["pids_limit"] = int(pids_limit)
-
-
 def _apply_log_limits(create_kwargs: dict[str, Any]) -> None:
     """Bound the container's json-file log so a runaway process in the sandbox
     (e.g. a tool that busy-loops writing to stdout) cannot fill the host disk
@@ -138,10 +116,14 @@ def _apply_log_limits(create_kwargs: dict[str, Any]) -> None:
     executes arbitrary commands. ``max-file`` rotation means the on-disk cap is
     ``max-size * max-file``. Set ``STRIX_SANDBOX_LOG_MAX_SIZE`` to ``0``/``off``
     to opt back out to docker's default."""
-    max_size = os.environ.get("STRIX_SANDBOX_LOG_MAX_SIZE", "50m").strip()
+    max_size = os.environ.get("STRIX_SANDBOX_LOG_MAX_SIZE", "50m").strip() or "50m"
     if max_size.lower() in ("0", "off", "none", "unlimited"):
         return
     max_file = os.environ.get("STRIX_SANDBOX_LOG_MAX_FILE", "3").strip() or "3"
+    if not re.fullmatch("[1-9][0-9]{0,17}[kKmMgG]?", max_size):
+        raise ValueError("STRIX_SANDBOX_LOG_MAX_SIZE must be a positive Docker log size or off")
+    if not re.fullmatch("[1-9][0-9]{0,8}", max_file):
+        raise ValueError("STRIX_SANDBOX_LOG_MAX_FILE must be a positive integer")
     create_kwargs["log_config"] = LogConfig(
         type=LogConfig.types.JSON,
         config={"max-size": max_size, "max-file": max_file},
@@ -267,7 +249,7 @@ class StrixDockerSandboxClient(DockerSandboxClient):
 
         _apply_sandbox_network(create_kwargs)
         _apply_sandbox_devices(create_kwargs)
-        _apply_resource_limits(create_kwargs)
+        create_kwargs.update(docker_limits())
         _apply_log_limits(create_kwargs)
         _apply_run_labels(create_kwargs)
 

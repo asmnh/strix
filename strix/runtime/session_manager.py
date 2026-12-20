@@ -457,31 +457,36 @@ async def _discard_session(client: Any, session: Any) -> None:
         logger.warning("Discarding a half-started sandbox session failed", exc_info=True)
 
 
-async def cleanup(scan_id: str) -> None:
+async def cleanup(scan_id: str) -> str:
     """Tear down ``scan_id``'s container and drop its cache entry.
 
-    Best-effort: any error during ``client.delete`` is logged and
-    swallowed. We never want a cleanup failure to prevent the next
-    scan from starting; the worst case is a stranded container that
-    Docker's normal reaping will catch on next ``docker prune``.
+    Return a local disposition even when cleanup fails. Deferred startup
+    may still be settling when the caller regains control.
     """
     bundle = _SESSION_CACHE.pop(scan_id, None)
     if bundle is None:
         logger.debug("cleanup(%s): no cached session", scan_id)
-        return
+        return "no cached session"
 
+    outcome = (
+        "cleanup pending verification"
+        if isinstance(bundle["session"], DeferredSandboxSession)
+        else "cleanup completed"
+    )
     caido_client = bundle.get("caido_client")
     if caido_client is not None:
         try:
             await caido_client.aclose()
         except Exception:  # noqa: BLE001
+            outcome = "proxy close failed"
             logger.debug("cleanup(%s): caido_client.aclose() raised", scan_id, exc_info=True)
 
     client = bundle["client"]
     try:
         await client.delete(bundle["session"])
-        logger.info("Cleaned up sandbox session for scan %s", scan_id)
+        logger.info("Sandbox session for run %s: %s", scan_id, outcome)
     except Exception:
+        outcome = "sandbox cleanup failed, check for a stranded container"
         logger.exception(
             "cleanup(%s): client.delete raised; container may need manual reaping",
             scan_id,
@@ -492,4 +497,6 @@ async def cleanup(scan_id: str) -> None:
         try:
             docker_client.close()
         except Exception:  # noqa: BLE001
+            outcome += ", Docker client close failed"
             logger.debug("cleanup(%s): docker_client.close() raised", scan_id, exc_info=True)
+    return outcome
