@@ -3,7 +3,11 @@ title: "CLI Reference"
 description: "Command-line options for Strix"
 ---
 
-The examples assume an already provisioned application. The [Compose quickstart](/quickstart) runs only the identity check. Direct invocation on the Mac can use the workstation Docker engine.
+These options describe the native application. Direct invocation on the Mac can select the workstation Docker engine. The [packaged controller](/quickstart) defaults to a one-shot preflight. It handles local help, version, certificate review and saved reports. It does not start the autonomous engine.
+
+## Local review
+
+`strix review-ca DIRECTORY --image-id ID --fingerprint SHA256` checks `ca.json` and `ca.crt` against an independently supplied fingerprint. Use a full image ID and a lowercase DER SHA-256 digest. The command prints a draft and makes no trust changes. Review its provenance separately. See [viewer permissions](/usage/viewer) for saved reports.
 
 ## Basic Usage
 
@@ -97,7 +101,7 @@ strix (--target <target> | --target-list <path>) [options]
 </ParamField>
 
 <ParamField path="--max-budget" type="number">
-  Maximum LLM spend in USD for the whole scan, counted cumulatively across the
+  Estimated spend threshold in USD for the whole scan, counted across the
   root agent and every child agent. The budget is checked after each model
   response.
 
@@ -117,7 +121,7 @@ strix (--target <target> | --target-list <path>) [options]
   root is warned at **70%, 85% and 95%** (it stops at 100%), while sub-agents are
   warned at **75%, 80% and 85%** (they stop at the 90% reserve). In interactive
   mode every agent uses the **70%, 85% and 95%** bands. Percentages shown in the
-  warnings are the real cumulative spend against the full budget.
+  warnings reflect estimated cumulative spend against the full budget.
 
   Must be greater than `0`. Omit the flag for no limit.
 
@@ -165,9 +169,6 @@ A zero dollar estimate can mean missing prices. Limits and cancellation notices 
 # Basic scan
 strix --target https://example.com
 
-# Authenticated testing
-strix --target https://app.com --instruction "Use credentials: user:pass"
-
 # Focused testing
 strix --target api.example.com --instruction "Focus on IDOR and auth bypass"
 
@@ -204,6 +205,6 @@ strix --target https://app.com --workspace-file ./openapi.yaml:specs/openapi.yam
 
 | Code | Meaning |
 |------|---------|
-| 0 | Scan completed successfully (interactive mode always exits `0`; in headless mode, `0` means no vulnerabilities were found, or with `--fail-on`, none at or above the threshold; lower findings are still in the report) |
+| 0 | No qualifying findings reported in headless mode. Check run status and coverage separately. Interactive exit status does not indicate finding severity. |
 | 1 | A fatal error occurred before or during the scan (e.g. missing environment variables, Docker unavailable, invalid config file, diff-scope resolution failure, or an unhandled error) |
 | 2 | Vulnerabilities found (headless mode only; with `--fail-on`, at least one finding at or above that severity) |

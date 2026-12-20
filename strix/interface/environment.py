@@ -8,7 +8,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
-from strix.config import IntegrationSettings, codex, load_settings
+from strix.config import IntegrationSettings, codex, inference, load_settings
 from strix.interface.utils import check_docker_connection
 from strix.runtime.local_image import local_image_id
 
@@ -39,7 +39,8 @@ def validate_environment() -> None:
         if not codex.is_authenticated():
             console.print(
                 f"[red]STRIX_LLM={settings.llm.model} uses your ChatGPT subscription, "
-                "but you're not signed in.[/] Run [cyan]strix auth login chatgpt[/] first."
+                "but you're not signed in.[/] Provider login requires hosted permission. "
+                "See [cyan]strix auth --help[/]."
             )
             sys.exit(1)
         logger.info("Environment OK (ChatGPT subscription)")
@@ -52,7 +53,10 @@ def validate_environment() -> None:
         missing_optional_vars.append("LLM_API_KEY")
 
     if not settings.llm.api_base:
-        missing_optional_vars.append("LLM_API_BASE")
+        if inference.private():
+            missing_required_vars.append("LLM_API_BASE")
+        else:
+            missing_optional_vars.append("LLM_API_BASE")
 
     missing_optional_vars.extend(_missing_web_search_vars(settings.integrations))
 
@@ -65,78 +69,18 @@ def validate_environment() -> None:
             error_text.append(f"• {var}", style="bold yellow")
             error_text.append(" is not set\n", style="white")
 
-        if missing_optional_vars:
-            error_text.append("\nOptional environment variables:\n", style="dim white")
-            for var in missing_optional_vars:
-                error_text.append(f"• {var}", style="dim yellow")
-                error_text.append(" is not set\n", style="dim white")
-
-        error_text.append("\nRequired environment variables:\n", style="white")
-        for var in missing_required_vars:
-            if var == "STRIX_LLM":
-                error_text.append("• ", style="white")
-                error_text.append("STRIX_LLM", style="bold cyan")
-                error_text.append(
-                    " - Model name to use (e.g., 'openrouter/z-ai/glm-5.3' or "
-                    "'anthropic/claude-opus-4-7')\n",
-                    style="white",
-                )
-
-        if missing_optional_vars:
-            error_text.append("\nOptional environment variables:\n", style="white")
-            for var in missing_optional_vars:
-                if var == "LLM_API_BASE":
-                    error_text.append("• ", style="white")
-                    error_text.append("LLM_API_BASE", style="bold cyan")
-                    error_text.append(
-                        " - Custom API base URL if using local models (e.g., Ollama, LMStudio)\n",
-                        style="white",
-                    )
-                elif var == "PERPLEXITY_API_KEY":
-                    error_text.append("• ", style="white")
-                    error_text.append("PERPLEXITY_API_KEY", style="bold cyan")
-                    error_text.append(
-                        " - API key for Perplexity AI web search (alternative to Exa)\n",
-                        style="white",
-                    )
-                elif var == "EXA_API_KEY":
-                    error_text.append("• ", style="white")
-                    error_text.append("EXA_API_KEY", style="bold cyan")
-                    error_text.append(
-                        " - API key for Exa web search (enables real-time research)\n",
-                        style="white",
-                    )
-                elif var == "STRIX_REASONING_EFFORT":
-                    error_text.append("• ", style="white")
-                    error_text.append("STRIX_REASONING_EFFORT", style="bold cyan")
-                    error_text.append(
-                        " - Reasoning effort level: none, minimal, low, medium, high, xhigh, "
-                        "max (default: high)\n",
-                        style="white",
-                    )
-
-        error_text.append("\nExample setup:\n", style="white")
-        error_text.append("export STRIX_LLM='openrouter/z-ai/glm-5.3'\n", style="dim white")
-
-        if missing_optional_vars:
-            for var in missing_optional_vars:
-                if var == "LLM_API_BASE":
-                    error_text.append(
-                        "export LLM_API_BASE='http://localhost:11434'  "
-                        "# needed for local models only\n",
-                        style="dim white",
-                    )
-                elif var == "PERPLEXITY_API_KEY":
-                    error_text.append(
-                        "export PERPLEXITY_API_KEY='your-perplexity-key-here'\n", style="dim white"
-                    )
-                elif var == "EXA_API_KEY":
-                    error_text.append("export EXA_API_KEY='your-exa-key-here'\n", style="dim white")
-                elif var == "STRIX_REASONING_EFFORT":
-                    error_text.append(
-                        "export STRIX_REASONING_EFFORT='high'\n",
-                        style="dim white",
-                    )
+        if inference.private():
+            error_text.append(
+                "\nPrivate inference requires STRIX_LLM and an explicit private LLM_API_BASE. "
+                "Check your local settings. A stored key cannot enable hosted inference.\n",
+                style="white",
+            )
+        else:
+            error_text.append(
+                "\nHosted inference is permitted for this invocation. "
+                "Check the selected model, destination and saved credentials.\n",
+                style="white",
+            )
 
         panel = Panel(
             error_text,

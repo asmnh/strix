@@ -19,15 +19,11 @@ Target-specific workflows built on the same engine:
 - `find-security-vulnerabilities-in-code` — white-box review of a repo or working tree
 
 - **Open-source CLI (self-hosted):** requires Docker and a model endpoint. Review the [boundary](containers/boundary/README.md) before use.
-  ```bash
-  # Requires a reviewed local build and preloaded sandbox image
-  export STRIX_LLM="openrouter/z-ai/glm-5.3"        # any LiteLLM model id, or vercel_ai_gateway/zai/glm-5.3
-  export LLM_API_KEY="<key>"
-  strix -n -t ./ --scan-mode quick --max-budget 10  # headless scan; always use -n
-  ```
+  - The native CLI and packaged controller have different entry points. The packaged controller defaults to a disconnected preflight and supports local report viewing and public certificate review. See the [operator manual](docs/README.md).
+  - Standard builds require `STRIX_LLM` and a compatible private `LLM_API_BASE`. Never ask for secrets in chat or place them in commands, instructions or tracked files. Hosted inference requires explicit permission.
   - Requires Docker running. Scans take minutes (`quick`) to hours (`deep`) — run in the background.
-  - Exit codes (headless): `0` clean, `1` fatal error, `2` vulnerabilities found. A `0` only covers what was analyzed — check `run.json` (`status`, `llm_usage.cost` vs the budget) before calling a run clean.
-  - Artifacts in `strix_runs/<run-name>/`: `penetration_test_report.md`, `vulnerabilities/*.md`, `vulnerabilities.json`, `findings.sarif` (SARIF 2.1.0), `run.json`.
+  - Exit codes (headless): `0` no qualifying findings reported, `1` fatal error, `2` vulnerabilities found. A `0` only covers what was analyzed — check `run.json` (`status`, `llm_usage.cost` vs the budget) before calling a run clean.
+  - Dedicated history lives in `/var/lib/strix/state/strix_runs/`. Native artifacts in `strix_runs/<run-name>/`: `penetration_test_report.md`, `vulnerabilities/*.md`, `vulnerabilities.json`, `findings.sarif` (SARIF 2.1.0), `run.json`.
 
 - Only scan targets the user is authorized to test.
 

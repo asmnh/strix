@@ -133,12 +133,8 @@ Examples:
     parser.add_argument(
         "--instruction",
         type=str,
-        help="Custom instructions for the penetration test. This can be "
-        "specific vulnerability types to focus on (e.g., 'Focus on IDOR and XSS'), "
-        "testing approaches (e.g., 'Perform thorough authentication testing'), "
-        "test credentials (e.g., 'Use the following credentials to access the app: "
-        "admin:password123'), "
-        "or areas of interest (e.g., 'Check login API endpoint for security issues').",
+        help="Describe scope and exclusions. Keep secrets out of arguments and instructions"
+        " because they can enter shell history, model requests and saved run data.",
     )
 
     parser.add_argument(
@@ -281,8 +277,8 @@ Examples:
         type=_positive_budget,
         default=None,
         help=(
-            "Maximum LLM cost in USD (> 0). The scan stops cleanly when this limit is reached. "
-            "Graduated wrap-up warnings are sent to all agents as it is approached."
+            "Estimated LLM spend threshold in USD (> 0). Missing prices can prevent a stop. "
+            "In-flight requests can overshoot. This is not a wall-clock limit."
         ),
     )
 

@@ -12,6 +12,10 @@ strix view my-run-name                        # a specific run in the active run
 
 The bundled dashboard reads local run files. It has no account sign-in, email verification, report relay or feedback service. Keep the listener on loopback.
 
+## Packaged controller
+
+The controller accepts `view` with an optional run name. It checks the dedicated daemon, serves the existing history and prints a private link. Automatic browser launch is disabled in the image. The disposable quickstart contains no reports or published viewer port. Use the original state volume and the existing viewer publication. See [local controller commands](https://github.com/asmnh/strix/blob/main/docs/README.md#local-controller-commands).
+
 ## Options
 
 <ParamField path="run" type="string">

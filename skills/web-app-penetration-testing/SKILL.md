@@ -22,18 +22,13 @@ Before running anything, establish:
 - **Out-of-scope paths** — payment flows, mass-email endpoints, admin destructive actions, third-party SSO providers.
 - **Credentials.** Most real vulnerabilities live behind login. Without a test account, the agents only ever see the marketing surface.
 
-Ask for anything missing rather than guessing.
+Confirm scope with the operator. Never request account secrets in chat.
 
 ## 2. Run the scan
 
-```bash
-strix -n -t https://staging.example.com --max-budget 20 \
-  --instruction "Test account: qa@example.com / <password>. In scope: /app/*, /api/*. Do not touch /billing or send email. Focus on access control between the two seeded orgs."
-```
-
 Notes that matter for web apps specifically:
 
-- **Give it credentials via `--instruction`** (or `--instruction-file` for anything long), including how to log in if the flow is unusual (magic link, SSO, MFA-exempt test user).
+- Keep credentials out of instructions and command arguments. They may enter model requests, logs and history.
 - **Two accounts beat one.** Multi-tenant IDOR and broken-access-control bugs — consistently the highest-impact class in web apps — can only be proven when the agent can attempt cross-account access.
 - **Add the repo for white-box depth** when you have the source: `-t https://github.com/org/app -t https://staging.example.com` (or a local path). Source access materially improves coverage of business-logic and authorization flaws.
 - **Localhost works.** Point at `http://host.docker.internal:3000` (Docker Desktop) so the sandbox can reach a dev server on the host.

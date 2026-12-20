@@ -14,6 +14,8 @@ export BUILD_TAG=candidate
 docker --context orbstack buildx bake -f supply_chain/docker-bake.hcl
 ```
 
+The controller is now packaged. To see the local commands without starting DinD, use `docker --context orbstack run --rm --pull never --network none "strix-controller:$BUILD_TAG" --help`. Replace `--help` with `--version` or `review-ca --help` to inspect those commands. Use `view --help` for the saved-report interface. Steps 2–4 are only for verifying a disposable Docker boundary.
+
 2. For the disconnected check, make the matching DinD image available to Compose. Verify the image IDs and rendered manifest. Stop if the project name is in use or the base profile has a host bind, published port or external network.
 
 ```sh

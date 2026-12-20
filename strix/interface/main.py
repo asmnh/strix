@@ -54,6 +54,7 @@ logger = logging.getLogger(__name__)
 _ROOT_SUBCOMMAND_HELP = """
 Additional commands:
   strix auth ...           Manage model-subscription sign-in
+  strix review-ca ...      Check public CA evidence without saving or approving it
   strix view [RUN]         View a completed or running scan
   strix completions SHELL  Generate zsh, bash, or fish tab completion
 """
@@ -93,8 +94,8 @@ def _subscription_error_hint(exc: BaseException) -> str | None:
         or "invalid_grant" in joined
     ):
         return (
-            "Your ChatGPT sign-in has expired or was revoked. Sign in again:\n"
-            "  strix auth login chatgpt"
+            "Your ChatGPT sign-in expired or was revoked. Hosted permission is required.\n"
+            "  strix auth login chatgpt --inference-mode hosted"
         )
     return None
 
@@ -413,6 +414,12 @@ def main() -> None:
         except SystemExit as exc:
             Console().print(_ROOT_SUBCOMMAND_HELP.strip(), markup=False)
             raise SystemExit(exc.code) from None
+
+    if sys.argv[1:2] == ["review-ca"]:
+        from strix.interface.ca_review import run_ca_review
+
+        run_ca_review(sys.argv[2:])
+        return
 
     # `strix view [<run>]` is a viewer-only subcommand, dispatched before the
     # scan argument parser (which requires a target) and before any scan setup.

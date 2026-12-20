@@ -5,6 +5,7 @@ import json
 import re
 import tarfile
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from cryptography import x509
@@ -12,25 +13,35 @@ from cryptography.hazmat.primitives import hashes
 from docker.errors import ImageNotFound  # type: ignore[import-untyped, unused-ignore]
 
 from strix.core import storage
+from strix.utils.input_limits import read_limited
 from strix.utils.secret_files import read_secret_object
 
 
-def _approval(identifier: str) -> dict[str, Any]:
-    path = storage.settings_dir() / "sandbox-approval.json"
+def _validate_record(record: dict[str, Any], identifier: str) -> None:
     try:
-        record = read_secret_object(path)
         created = datetime.strptime(record["created_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
         valid = (
             created <= datetime.now(UTC)
             and re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", record["builder"])
             and re.fullmatch(r"[0-9a-f]{64}", record["ca_sha256"])
         )
-    except (OSError, ValueError, TypeError, KeyError):
-        raise ValueError(f"Missing or invalid local sandbox approval at {path}") from None
+    except (ValueError, TypeError, KeyError):
+        valid = False
     if not valid:
-        raise ValueError(f"Invalid local sandbox approval at {path}")
+        raise ValueError("Invalid local sandbox approval metadata")
     if not re.fullmatch("sha256:[0-9a-f]{64}", identifier) or record.get("image_id") != identifier:
         raise ValueError("Selected Docker image ID does not match local sandbox approval")
+
+
+def _approval(identifier: str) -> dict[str, Any]:
+    path = storage.settings_dir() / "sandbox-approval.json"
+    try:
+        record = read_secret_object(path)
+    except (OSError, ValueError):
+        raise ValueError(f"Invalid local sandbox approval at {path}") from None
+    if not record:
+        raise ValueError(f"Missing local sandbox approval at {path}. Review the public CA first.")
+    _validate_record(record, identifier)
     return record
 
 
@@ -59,16 +70,34 @@ def _public_file(container: Any, name: str) -> bytes:
             return stream.read()
 
 
-def verify_sandbox_ca(container: Any, identifier: str) -> None:
-    record = _approval(identifier)
-    marker = json.loads(_public_file(container, "ca.json"))
+def _verify_public_ca(record: dict[str, Any], marker: object, pem: bytes) -> None:
     if marker != {k: record[k] for k in ("ca_sha256", "created_utc", "builder")}:
         raise ValueError("Sandbox CA marker differs from local approval")
-    cert = x509.load_pem_x509_certificate(_public_file(container, "ca.crt"))
+    cert = x509.load_pem_x509_certificate(pem)
     if cert.fingerprint(hashes.SHA256()).hex() != record["ca_sha256"]:
         raise ValueError("Sandbox CA fingerprint differs from local approval")
     if not cert.not_valid_before_utc <= datetime.now(UTC) < cert.not_valid_after_utc:
         raise ValueError("Sandbox CA is not currently valid")
+
+
+def review_public_ca(directory: Path, identifier: str, fingerprint: str) -> dict[str, str]:
+    """Format a candidate record without contacting Docker or changing trust."""
+    marker_path, cert_path = directory / "ca.json", directory / "ca.crt"
+    if directory.is_symlink() or marker_path.is_symlink() or cert_path.is_symlink():
+        raise ValueError("Refusing linked CA evidence")
+    marker = json.loads(read_limited(marker_path, 8192))
+    if not isinstance(marker, dict) or set(marker) != {"builder", "created_utc", "ca_sha256"}:
+        raise ValueError("Unexpected sandbox CA marker fields")
+    record = {**marker, "image_id": identifier, "ca_sha256": fingerprint}
+    _validate_record(record, identifier)
+    _verify_public_ca(record, marker, read_limited(cert_path, 8192))
+    return record
+
+
+def verify_sandbox_ca(container: Any, identifier: str) -> None:
+    record = _approval(identifier)
+    marker = json.loads(_public_file(container, "ca.json"))
+    _verify_public_ca(record, marker, _public_file(container, "ca.crt"))
 
 
 def local_image_id(client: Any, image: str) -> str:

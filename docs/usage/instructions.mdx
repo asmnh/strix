@@ -21,12 +21,9 @@ strix --target https://app.com --instruction-file ./pentest-instructions.md
 
 ## Common Use Cases
 
-### Authenticated Testing
+### Sensitive information
 
-```bash
-strix --target https://app.com \
-  --instruction "Login with email: test@example.com, password: TestPass123"
-```
+Do not put passwords, tokens or access keys in instructions. Files can enter prompts and saved history just like inline arguments.
 
 ### Focused Scope
 
@@ -53,10 +50,6 @@ strix --target https://api.example.com \
 
 ```markdown instructions.md
 # Penetration Test Instructions
-
-## Credentials
-- Admin: admin@example.com / AdminPass123
-- User: user@example.com / UserPass123
 
 ## Focus Areas
 1. IDOR in user profile endpoints

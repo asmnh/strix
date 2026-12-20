@@ -13,12 +13,7 @@ metadata:
 
 1. The selected Docker daemon must already contain the reviewed sandbox image.
 2. Use the reviewed local build of this fork. Stop if it is unavailable.
-3. **LLM configured** — two environment variables:
-   ```bash
-   export STRIX_LLM="openrouter/z-ai/glm-5.3"      # any LiteLLM model id (openai/..., anthropic/..., openrouter/...)
-   export LLM_API_KEY="<provider api key>"
-   ```
-   Ask the user for these if unset. Never hardcode or commit keys.
+3. Standard builds use private inference. Review `STRIX_LLM` and `LLM_API_BASE` in the operator’s private settings. Never ask for keys in chat or place credentials in prompts, command arguments or version control. The packaged controller has a separate local preflight and report interface.
 
 ## Running a scan
 
@@ -33,10 +28,6 @@ strix -n -t https://staging.example.com --max-budget 20
 
 # Repo + deployed app together (best coverage)
 strix -n -t https://github.com/org/app -t https://staging.example.com
-
-# Focused testing with credentials or scope hints
-strix -n -t https://app.example.com \
-  --instruction "Use credentials user@example.com:pass123. Focus on IDOR and auth bypass."
 
 # API spec as a first-class target (OpenAPI/Swagger or a Postman collection export)
 strix -n -t ./openapi.yaml -t https://api.staging.example.com
@@ -58,9 +49,9 @@ Key flags:
 | `--target-list PATH` | File of targets, one per line (`#` comments allowed). Repeatable, combines with `-t`. |
 | `-n, --non-interactive` | Headless, exits on completion. Required for agents. |
 | `-m, --scan-mode` | `quick` (minutes) / `standard` (~30 min) / `deep` (hours, default). |
-| `--instruction` / `--instruction-file` | Credentials, focus areas, scope rules. |
+| `--instruction` / `--instruction-file` | Scope and exclusions only. Keep secrets out of instructions. |
 | `--workspace-file PATH[:DEST]` | Copy a file from this machine into `/workspace` before the scan, for a wordlist, a spec, or notes. Repeatable. |
-| `--max-budget USD` | Hard LLM spend cap; scan wraps up cleanly at the limit. |
+| `--max-budget USD` | Estimated spend threshold. Unpriced models may never reach it and concurrent calls can overshoot. |
 | `--max-turns N` | Per-agent turn cap (default 500). |
 | `--fail-on SEVERITY` | Headless only: exit `2` only for findings at or above `critical`/`high`/`medium`/`low`/`info`. Default: any finding. |
 | `-r`, `--resume RUN_NAME` | Resume a prior run from `strix_runs/`, with its agent history and targets. Cannot be combined with `-t`. |
@@ -71,7 +62,7 @@ Scans take minutes (`quick`) to hours (`deep`). Run them in the background and p
 
 ### Exit codes (headless)
 
-- `0` — finished with no validated vulnerabilities **in what was analyzed** (with `--fail-on`, none at or above the threshold; lower ones are still in the artifacts)
+- `0` — no qualifying findings reported in the analyzed portion (with `--fail-on`, none at or above the threshold; lower ones are still in the artifacts)
 - `1` — fatal error (missing env vars, Docker down, bad config)
 - `2` — vulnerabilities found (with `--fail-on`, at least one at or above that severity)
 

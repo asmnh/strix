@@ -19,7 +19,7 @@ The CLI, TUI, browser viewer, proxy, web search, remote Git, MCP and skills stay
 Read the [roadmap](HARDENING.md), [implementation plan](HARDENING-PLAN.md) and [Phase 0 baseline](HARDENING-BASELINE.md) for the decisions, current behavior and remaining checks.
 
 > [!IMPORTANT]
-> **Compose starts a preflight only.** The [local build](docs/README.md#quickstart) supplies its own controller base. The sandbox still uses its separate local build and CA approval. The [verification record](HARDENING-REVIEW.md) covers disposable containers. Full application startup and connected traffic remain unverified.
+> **With no arguments, the controller checks the boundary and exits.** It also accepts [local report, certificate and help commands](docs/README.md#local-controller-commands). It does not launch the autonomous engine. The [local build](docs/README.md#quickstart) supplies its own controller base. The sandbox still uses its separate local build and CA approval. The [verification record](HARDENING-REVIEW.md) covers disposable containers. Full application startup and connected traffic remain unverified.
 
 ---
 
@@ -100,7 +100,7 @@ Advanced multi-agent orchestration for comprehensive automated penetration testi
 
 ## 🖥️ Local Web Viewer
 
-Every scan writes its results to disk as it runs. Bring them up in a local dashboard with a single command:
+The native viewer reads saved run files. In the packaged controller, `view` checks the dedicated boundary first. Use the original state volume and reviewed viewer publication.
 
 ```bash
 # Open the most recent run
@@ -147,9 +147,6 @@ strix --target postman://<collection-uuid> --target https://api.your-app.com
 ### Advanced Testing Scenarios
 
 ```bash
-# Grey-box authenticated testing
-strix --target https://your-app.com --instruction "Perform authenticated testing using credentials: user:pass"
-
 # Multi-target testing (source code + deployed app)
 strix -t https://github.com/org/app -t https://your-app.com
 
@@ -161,7 +158,7 @@ See the [CLI reference](docs/usage/cli.mdx) for every option, including scan mod
 
 ### Headless Mode
 
-Run Strix programmatically without interactive UI using the `-n/--non-interactive` flag - perfect for servers and automated jobs. The CLI prints real-time vulnerability findings and the final report before exiting. Exits with non-zero code when vulnerabilities are found.
+Headless mode reports status without the TUI. Check completion and severity thresholds in addition to the exit code. The budget tracks estimated spend. Missing prices can prevent a budget stop.
 
 ```bash
 strix -n --target https://your-app.com

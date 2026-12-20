@@ -7,7 +7,7 @@ import sys
 from strix.interface.terminal_text import sanitize_terminal_text
 
 
-_ROOT_COMMANDS = ("auth", "view", "completions", "completion")
+_ROOT_COMMANDS = ("auth", "review-ca", "view", "completions", "completion")
 
 
 def run_completions(argv: list[str]) -> int:

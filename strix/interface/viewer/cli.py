@@ -8,6 +8,7 @@ import time
 from typing import TYPE_CHECKING
 
 from rich.console import Console
+from rich.markup import escape
 
 from strix.core.paths import runs_base_dir, runs_label
 from strix.interface.viewer.server import (
@@ -43,12 +44,12 @@ def run_view(argv: list[str]) -> None:
         "--port",
         type=int,
         default=0,
-        help="Port to serve on (default: an available ephemeral port).",
+        help="Port to serve on. Zero uses the configured publication or an available port.",
     )
     parser.add_argument(
         "--host",
         default="127.0.0.1",
-        help="Host to bind to (default: 127.0.0.1; use 0.0.0.0 for all IPv4 interfaces).",
+        help="Bind address. Dedicated mode requires the default 127.0.0.1.",
     )
     parser.add_argument(
         "--no-open",
@@ -82,12 +83,12 @@ def run_view(argv: list[str]) -> None:
 
     state_label = _state_label(summary)
     console.print()
-    console.print(f"Serving [bold white]{run_name}[/] ({state_label}) at:")
+    console.print(f"Serving [bold white]{escape(run_name)}[/] ({state_label}) at:")
     # Print the URL alone on its own line with soft_wrap so Rich never inserts a
     # wrap into the (long, tokened) link -- that keeps it selectable/copyable.
     console.print(f"  [#60a5fa]{open_url}[/]", soft_wrap=True)
-    console.print("[dim]This link authorizes the browser; anyone you share it with can steer[/]")
-    console.print("[dim]a live scan and browse history. Press Ctrl-C to stop the viewer.[/]")
+    console.print("[dim]Keep this link private. It grants access to saved run history.[/]")
+    console.print("[dim]Standalone viewing is read-only. Press Ctrl-C to stop the viewer.[/]")
     console.print()
 
     try:
@@ -129,14 +130,14 @@ def _fail_no_run(console: Console, *, requested: str | None) -> NoReturn:
     available = [child.name for child in viewer_run_dirs(runs_base_dir())]
 
     if requested:
-        console.print(f"[bold red]No run named '{requested}' under {runs_label()}.[/]")
+        console.print(f"[bold red]No run named '{escape(requested)}' under {runs_label()}.[/]")
     else:
         console.print(f"[bold red]No runs found under {runs_label()}.[/]")
 
     if available:
         console.print("Available runs:")
         for name in available[:20]:
-            console.print(f"  [cyan]{name}[/]")
+            console.print(f"  [cyan]{escape(name)}[/]")
     raise SystemExit(1)
 
 

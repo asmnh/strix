@@ -1,6 +1,6 @@
 ---
 name: ci-security-scanning-with-strix
-description: Add security scanning to CI/CD with Strix — GitHub Actions, GitLab CI, or any pipeline — so every pull request gets a diff-scoped AI pentest that blocks vulnerable code before it merges, with results as PR comments and SARIF uploaded to code scanning. Use when the user asks to add security scanning, SAST/DAST, pentesting, vulnerability checks, or automated security review to their CI pipeline, pre-merge gate, or PR workflow.
+description: Review local Strix result status and CI compatibility. Hosted GitHub Actions are disabled in this fork.
 license: Apache-2.0
 metadata:
   author: usestrix
@@ -15,64 +15,7 @@ Run a diff-scoped Strix scan on every PR: only changed files are tested, `quick`
 
 ## GitHub Actions
 
-Create `.github/workflows/security.yml`:
-
-```yaml
-name: Security Scan
-
-on:
-  pull_request:
-
-jobs:
-  strix-scan:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0   # required for diff-scope resolution
-
-      - name: Check local Strix availability
-        run: command -v strix
-
-      - name: Run Security Scan
-        env:
-          STRIX_LLM: ${{ secrets.STRIX_LLM }}
-          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-        run: strix -n -t ./ --scan-mode quick --max-budget 10
-
-      # Don't fail open: a run that hits the hard budget stop exits 0 but leaves
-      # run.json status "stopped", not "completed". Enforce completion explicitly.
-      # This does not catch an agent that wrapped up early on a budget *warning*
-      # (it still calls finish_scan and records "completed"), so size the budget.
-      - name: Fail unless the scan completed
-        run: |
-          run_json=$(ls -t strix_runs/*/run.json | head -1)
-          status=$(jq -r .status "$run_json")
-          if [ "$status" != "completed" ]; then
-            echo "Strix run status is '$status' — the scan did not complete (likely budget exhausted). Raise --max-budget." >&2
-            exit 1
-          fi
-```
-
-Then tell the user to add two repository secrets: `STRIX_LLM` (model id, for example `openrouter/z-ai/glm-5.3`) and `LLM_API_KEY` (the provider key). Do not create these values yourself.
-
-Notes:
-- In CI/headless runs Strix automatically scopes to the PR's changed files (`--scope-mode auto`). If diff resolution fails, keep `fetch-depth: 0` or set `--diff-base` to the PR's actual base branch — use `origin/${{ github.base_ref }}` in GitHub Actions rather than a hard-coded `origin/main`, since repos use different default branches.
-- Exit codes: `0` pass, `2` vulnerabilities found (fails the job), `1` setup error. Add `--fail-on high` to fail only on high/critical findings; lower ones are still reported, so a passing job is not a finding-free report.
-- The runner needs Docker (default GitHub-hosted Ubuntu runners have it).
-- **Size the budget so the scan completes — do not let it fail open.** A `0` exit means "no validated vulnerabilities in what was analyzed"; if `--max-budget` is hit before the diff is fully covered, the scan wraps up early and can still exit `0`. The "Fail unless the scan completed" step above narrows the gap: `strix_runs/<run>/run.json` is `"stopped"` when the scan was cut off at the hard budget limit without a final report. It is not a complete guard — the agents get graduated wrap-up warnings before that limit, and a run that wraps up on a warning still calls `finish_scan` and records `"completed"` with partial coverage. So keep that step in any pipeline that gates merges **and** give the scan real headroom (compare `run.json`'s `llm_usage.cost` against `--max-budget`; if it ran right up to the cap, raise it). For a `quick` diff-scoped PR scan `--max-budget 10` is usually ample, raise it for large diffs.
-
-### Optional: upload findings to GitHub code scanning
-
-Strix writes SARIF 2.1.0 to `strix_runs/<run>/findings.sarif`:
-
-```yaml
-      - name: Upload SARIF
-        if: always()
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: strix_runs
-```
+Keep GitHub Actions disabled on this fork. Keep credentials and private model settings off hosted runners. Do not upload run directories or unreviewed SARIF files. Check completion, scope, cost and severity separately. A zero exit code alone does not establish coverage.
 
 ## Other CI systems
 

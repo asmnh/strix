@@ -2,7 +2,7 @@
 
 This fork is for local work on projects you control. Use the [quickstart](quickstart.mdx) to verify Docker selection, the [review](../HARDENING-REVIEW.md) to understand the evidence and the [CLI reference](usage/cli.mdx) for application options. These pages describe the checked-in fork. Upstream packages, examples and hosted documentation can have different defaults.
 
-**What is ready.** Docker Buildx Bake assembles the controller locally from this checkout. The sandbox retains its separate build helper. Compose runs the preflight only. Its disconnected lifecycle was exercised with an earlier fixture. The restored build plan has been rendered, without a new image build or application run.
+**What is ready.** Docker Buildx Bake assembles the controller locally from this checkout. The sandbox retains its separate build helper. With no arguments, Compose runs the preflight and exits. Explicit local commands support report viewing, certificate review, help and version checks. The packaged entrypoint does not launch a scan. Its disconnected lifecycle was exercised with an earlier fixture. The restored build plan has been rendered, without a new image build or application run.
 
 ## Quickstart
 
@@ -14,6 +14,8 @@ From a clean checkout on macOS, use a local OrbStack builder with Docker Buildx 
 export BUILD_TAG=candidate
 docker --context orbstack buildx bake -f supply_chain/docker-bake.hcl
 ```
+
+The controller is now packaged. To see the local commands without starting DinD, use `docker --context orbstack run --rm --pull never --network none "strix-controller:$BUILD_TAG" --help`. Replace `--help` with `--version` or `review-ca --help` to inspect those commands. Use `view --help` for the saved-report interface. Steps 2–4 are only for verifying a disposable Docker boundary.
 
 2. For the disconnected check, make the matching DinD image available to Compose. Verify the image IDs and rendered manifest. Stop if the project name is in use or the base profile has a host bind, published port or external network.
 
@@ -45,6 +47,19 @@ docker --context orbstack compose --env-file /dev/null -p "$project" -f "$manife
 docker --context orbstack compose --env-file /dev/null -p "$project" -f "$manifest" down --volumes
 ```
 
+## Local controller commands
+
+The packaged image accepts the command directly or with a leading `strix`. The native CLI remains separate. It can select the workstation Docker engine. Neither installation silently starts the other.
+
+| Request | What happens |
+| --- | --- |
+| No arguments | Run the existing Docker identity and privilege checks, then exit. The daemon can remain running until teardown. |
+| `--help`, `--version`, `view --help` or `review-ca --help` | Print local information without contacting Docker from inside the image. |
+| `view [RUN]` | Verify the boundary first, then open the saved report server without trying to start a browser in the container. Omitting the run selects the newest eligible report. |
+| `review-ca` | Read two public files and print candidate approval JSON. No registry, Docker API, key access or trust-store write. |
+
+For a saved report, use the same project and reviewed Compose files that own the history. The storage overlay supplies the run directory and the network overlay publishes the viewer on Mac loopback. In that existing environment the service command is `docker compose run --rm controller view` with an optional run name. Stop the viewer with Ctrl-C. The default disconnected profile has no Mac publication. A fresh quickstart project has no history. Keep the printed URL private. The standalone viewer cannot steer a session or authorize actions.
+
 ## Choose the boundary first
 
 | Role | Authority | What to check |
@@ -75,9 +90,10 @@ Run the [quickstart build](#quickstart) from a clean tree. The default outputs a
 ### Certificate approval and rotation
 
 1. Choose an opaque local builder alias, not a hardware identifier. The final image contains a shared private interception key and a public marker at `/app/certs/ca.json`. Keep its trust inside that sandbox.
-2. Follow the [approval schema](../HARDENING-PHASE-4.md#4a-local-proxy-certificate). Independently compare the full ID in the selected daemon and the public certificate fingerprint with the marker and bundle. Store `image_id`, `ca_sha256`, `created_utc` and `builder` in `sandbox-approval.json` under the active controller settings directory. The marker alone cannot prove provenance.
-3. At creation the code checks the approved ID, marker, fingerprint and certificate validity before starting the container. Stop on mismatch. Never edit approval merely to silence a failure.
-4. For rotation retire old sessions and use a fresh CA layer. `STRIX_PREVIOUS_CA` is the previous lowercase fingerprint. Verify a different fingerprint and record a new approval. Cached keys can survive a rebuild. If a key leaked, treat every copy and session sharing it as compromised.
+2. Record the full local image ID and independently verified DER SHA-256 from the reviewed build. Compare the public certificate with the bundle as described in the [approval schema](../HARDENING-PHASE-4.md#4a-local-proxy-certificate). To avoid transcribing the marker, use a directory containing only `ca.json` and `ca.crt`. The native interface is `strix review-ca DIRECTORY --image-id ID --fingerprint SHA256`. The packaged command accepts the same arguments with the directory visible read-only inside the controller. Use the full `sha256:` image ID and 64 lowercase hex characters for the certificate digest.
+3. Review the printed JSON. The checker validates marker fields, certificate dates and fingerprint. It cannot verify the origin of the supplied image ID. Keep the reviewed record privately as `sandbox-approval.json` under the active controller settings directory. The checker never saves or replaces it. Existing records remain valid. Never redirect output directly over a trusted record since the shell can truncate the destination on failure.
+4. At creation the code checks the approved ID, marker, fingerprint and certificate validity before starting the container. Stop on mismatch. Never edit approval merely to silence a failure.
+5. For rotation retire old sessions and use a fresh CA layer. `STRIX_PREVIOUS_CA` is the previous lowercase fingerprint. Verify a different fingerprint and record a new approval. Cached keys can survive a rebuild. If a key leaked, treat every copy and session sharing it as compromised.
 
 ## Workspace and retention
 

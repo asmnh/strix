@@ -4,7 +4,7 @@ See the [quickstart](../../docs/README.md#quickstart) for the disposable lifecyc
 
 This page covers the base manifest alone. See [Phase 1B storage](STORAGE.md) for persistent state and explicit host binds and [Phase 1C networking](NETWORK.md) for optional filtered egress, the viewer and the host gateway exception.
 
-**Status — disconnected boundary verified with a minimal controller fixture.** This is a disconnected rehearsal for the [controller and daemon design](../../HARDENING-PLAN.md#1a-controller-and-daemon). The controller's only entry point here is a read-only identity check. It starts no scan, creates no nested container and requests no model credentials. There are no project, home or workstation socket mounts. Source sharing, persistent session data and connected egress belong to later passes.
+**Status — disconnected boundary verified with a minimal controller fixture.** This is a disconnected rehearsal for the [controller and daemon design](../../HARDENING-PLAN.md#1a-controller-and-daemon). With no arguments the controller runs a read-only identity check. The [local commands](../../docs/README.md#local-controller-commands) also support help, version, report viewing after preflight and public certificate review. It starts no scan, creates no nested container and requests no model credentials. There are no project, home or workstation socket mounts. Source sharing, persistent session data and connected egress belong to later passes.
 
 ## What this arrangement protects
 

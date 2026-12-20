@@ -9,7 +9,13 @@ def test_root_completion_candidates() -> None:
     assert completion_candidates(["cl"]) == []
     assert completion_candidates(["cloud", ""]) == []
     assert completion_candidates(["vi"]) == ["view"]
-    assert completion_candidates([]) == ["auth", "completion", "completions", "view"]
+    assert completion_candidates([]) == [
+        "auth",
+        "completion",
+        "completions",
+        "review-ca",
+        "view",
+    ]
 
 
 def test_completion_scripts_cover_supported_shells(capsys: Any) -> None:
