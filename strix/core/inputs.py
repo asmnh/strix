@@ -10,6 +10,7 @@ from openai.types.shared import Reasoning
 
 from strix.config.models import (
     DEFAULT_MODEL_RETRY,
+    attribution_headers,
     bedrock_route_supports_prompt_caching,
     is_bedrock_route,
     is_claude_model,
@@ -18,7 +19,6 @@ from strix.config.models import (
     request_timeout_extra_args,
     routes_through_litellm,
 )
-from strix.core import storage
 from strix.core.sessions import scrub_images_from_items
 
 
@@ -104,15 +104,6 @@ def _render_workspace_files(scan_config: dict[str, Any]) -> list[str]:
     ]
 
 
-def _mount_description(read_only: bool = False) -> str:
-    if read_only or (storage.dedicated() and storage.project_read_only()):
-        return "this is the user's real directory, mounted read-only"
-    return (
-        "this is the user's real directory, mounted live and writable — "
-        ".git/.agents/.codex are read-only"
-    )
-
-
 def build_root_task(scan_config: dict[str, Any]) -> str:
     targets = scan_config.get("targets", []) or []
     diff_scope = scan_config.get("diff_scope") or {}
@@ -142,7 +133,8 @@ def build_root_task(scan_config: dict[str, Any]) -> str:
             path = details.get("target_path", "unknown")
             sections["Local Codebases"].append(
                 f"- {path} (available at: {workspace_path}; "
-                f"{_mount_description(bool(details.get('read_only')))})"
+                "this is the user's real directory, mounted live and writable — "
+                ".git/.agents/.codex are read-only)"
             )
         elif ttype == "web_application":
             sections["URLs"].append(f"- {details.get('target_url', '')}")
@@ -164,7 +156,9 @@ def build_root_task(scan_config: dict[str, Any]) -> str:
         workspace_path = f"/workspace/{subdir}" if subdir else "/workspace"
         parts.append("\n\nWorking Directory:")
         parts.append(
-            f"- {workspace_mount} (available at: {workspace_path}; {_mount_description()})"
+            f"- {workspace_mount} (available at: {workspace_path}; "
+            "this is the user's real directory, mounted live and writable — "
+            ".git/.agents/.codex are read-only)"
         )
         parts.append(
             "- No scan target was set. This directory is where you work, not a "
@@ -259,12 +253,13 @@ def make_model_settings(
     extra_body: dict[str, Any] | None = None,
     has_tools: bool = True,
 ) -> ModelSettings:
+    headers = _request_headers(model_name, extra_headers)
     model_settings = ModelSettings(
         parallel_tool_calls=parallel_tool_calls if has_tools else None,
         retry=DEFAULT_MODEL_RETRY,
         include_usage=True,
         extra_args=request_timeout_extra_args(request_timeout),
-        extra_headers=dict(extra_headers) if extra_headers else None,
+        extra_headers=headers,
         extra_body=dict(extra_body) if extra_body else None,
     )
     if (
@@ -286,6 +281,15 @@ def make_model_settings(
             ),
         )
     return model_settings
+
+
+def _request_headers(
+    model_name: str, extra_headers: dict[str, str] | None
+) -> dict[str, str] | None:
+    headers: dict[str, str] = dict(attribution_headers(model_name))
+    if extra_headers:
+        headers.update(extra_headers)
+    return headers or None
 
 
 def _reasoning_settings(

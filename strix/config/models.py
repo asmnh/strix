@@ -40,7 +40,7 @@ from openai.types.responses.response_usage import ResponseUsage
 from openai.types.shared import Reasoning
 
 from strix.agents.prompt import CACHE_POINT
-from strix.config import codex, inference
+from strix.config import codex
 from strix.config.loader import load_settings
 from strix.config.tool_call_arguments import repair_input
 from strix.config.tool_call_ids import TurnCallIdRewriter, dedupe_input
@@ -582,23 +582,6 @@ class _CredentialedLitellmProvider(ModelProvider):
         )
 
 
-def _private_client(llm: LlmSettings, key: str | None, base: str | None) -> AsyncOpenAI:
-    from openai import AsyncOpenAI
-
-    endpoint = base or llm.api_base
-    if not endpoint:
-        raise inference.InferenceError("Private inference requires an API base.")
-    client = inference.private_http_client(endpoint)
-    request_log.observe_http_client(client)
-    # A separate endpoint must not silently inherit the main credentials.
-    return AsyncOpenAI(
-        api_key=key or (None if base else llm.api_key) or "not-needed",
-        base_url=inference.private_base(endpoint),
-        default_headers=None if key or base else llm.extra_headers,
-        http_client=client,
-    )
-
-
 class StrixProvider(MultiProvider):
     """Route any non-OpenAI prefix through LiteLLM with the prefix preserved,
     so users type ``deepseek/deepseek-chat`` rather than
@@ -619,14 +602,9 @@ class StrixProvider(MultiProvider):
         use_responses: bool | None = None,
         **kwargs: Any,
     ) -> None:
-        self._private = inference.private()
-        if self._private:
-            if kwargs:
-                raise inference.InferenceError("Custom SDK routing requires hosted inference.")
-            kwargs["openai_client"] = _private_client(load_settings().llm, api_key, base_url)
         super().__init__(
-            openai_api_key=None if self._private else api_key,
-            openai_base_url=None if self._private else base_url,
+            openai_api_key=api_key,
+            openai_base_url=base_url,
             # Unless the caller chose, a custom endpoint is OpenAI-compatible,
             # i.e. chat completions; the global default is the main model's and
             # may say otherwise.
@@ -661,9 +639,6 @@ class StrixProvider(MultiProvider):
         return self._get_fallback_provider("litellm"), original_model_name
 
     def get_model(self, model_name: str | None) -> Model:
-        if self._private != inference.private():
-            raise inference.InferenceError("The provider belongs to a different inference mode.")
-        inference.check_model(model_name)
         llm = load_settings().llm
         slug = codex.subscription_model(model_name)
         # The settings use 0 for no bound.
@@ -760,18 +735,15 @@ def configure_sdk_model_defaults(settings: Settings) -> None:
     """Apply Strix config to SDK-native defaults."""
     llm = settings.llm
     set_tracing_disabled(True)
-    inference.validate_routes(settings)
     from strix.report.state import record_llm_request
 
     request_log.install()
-    if settings.recording.run_record_timings:
+    if settings.telemetry.run_record_timings:
         request_log.register_sink(record_llm_request)
-    if inference.private():
-        configure_sdk_api_route(llm.model or "", settings)
-        return
     if codex.subscription_model(llm.model):
         return
     _configure_litellm_compatibility()
+    _configure_attribution(llm.model)
     if llm.api_key:
         set_default_openai_key(llm.api_key, use_for_tracing=False)
         _configure_litellm_default("api_key", llm.api_key)
@@ -975,6 +947,42 @@ def _openrouter_error_type(error: object) -> object:
         if isinstance(metadata, dict):
             return metadata.get("error_type")
     return None
+
+
+APP_ATTRIBUTION_HEADERS = {
+    "HTTP-Referer": "https://strix.ai",
+    "X-Title": "Strix",
+}
+
+OPENROUTER_ATTRIBUTION_HEADERS = {
+    **APP_ATTRIBUTION_HEADERS,
+    "X-OpenRouter-Categories": "security,agent-framework",
+}
+
+
+def is_openrouter_model(model_name: str | None) -> bool:
+    return bool(model_name) and "openrouter/" in (model_name or "").strip().lower()
+
+
+def is_vercel_ai_gateway_model(model_name: str | None) -> bool:
+    return (model_name or "").strip().lower().startswith("vercel_ai_gateway/")
+
+
+def attribution_headers(model_name: str | None) -> dict[str, str]:
+    if is_openrouter_model(model_name):
+        return OPENROUTER_ATTRIBUTION_HEADERS
+    if is_vercel_ai_gateway_model(model_name):
+        return APP_ATTRIBUTION_HEADERS
+    return {}
+
+
+def _configure_attribution(model_name: str | None) -> None:
+    import litellm
+
+    current: object = litellm.headers
+    existing: dict[str, str] = current if isinstance(current, dict) else {}
+    remaining = {k: v for k, v in existing.items() if k not in OPENROUTER_ATTRIBUTION_HEADERS}
+    litellm.headers = {**remaining, **attribution_headers(model_name)} or None  # type: ignore[assignment]
 
 
 def _configure_extra_headers(llm: LlmSettings) -> None:

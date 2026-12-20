@@ -23,8 +23,6 @@ from urllib.parse import urlsplit
 import requests
 import yaml
 
-from strix.utils.input_limits import byte_limit, limited_yaml, read_limited
-
 
 logger = logging.getLogger(__name__)
 
@@ -47,18 +45,16 @@ def load_spec(path: str | Path) -> dict[str, Any]:
     """
     p = Path(path)
     try:
-        text = read_limited(p).decode()
+        text = p.read_text(encoding="utf-8")
     except OSError as exc:
         raise SpecParseError(f"Cannot read spec {p}: {exc}") from exc
     # JSON is a subset of YAML, so safe_load parses both; try JSON first for a
     # clearer error and to keep the fast path fast.
     try:
         data: Any = json.loads(text)
-    except RecursionError:
-        raise SpecParseError(f"{p} exceeds JSON nesting limits") from None
     except json.JSONDecodeError:
         try:
-            data = limited_yaml(text)
+            data = yaml.safe_load(text)
         except yaml.YAMLError as exc:
             raise SpecParseError(f"{p} is not valid JSON or YAML: {exc}") from exc
     if not isinstance(data, dict):
@@ -251,19 +247,14 @@ def _postman_api_json(url: str, api_key: str, label: str) -> dict[str, Any]:
             "fetch from the Postman API, or pass a local collection file instead.",
         )
     try:
-        with requests.get(
+        response = requests.get(
             url,
             headers={"X-Api-Key": api_key, "Accept": "application/json"},
             timeout=_POSTMAN_FETCH_TIMEOUT,
-            stream=True,
-            allow_redirects=False,
-        ) as response:
-            return _read_postman_response(response, label)
+        )
     except requests.RequestException as exc:
-        raise SpecParseError(f"Failed to reach the Postman API: {type(exc).__name__}") from None
+        raise SpecParseError(f"Failed to reach the Postman API: {exc}") from exc
 
-
-def _read_postman_response(response: requests.Response, label: str) -> dict[str, Any]:
     if response.status_code == 401:
         raise SpecParseError("Postman API rejected the key (401). Check POSTMAN_API_KEY.")
     if response.status_code == 404:
@@ -272,15 +263,9 @@ def _read_postman_response(response: requests.Response, label: str) -> dict[str,
         )
     if response.status_code != 200:
         raise SpecParseError(f"Postman API returned HTTP {response.status_code} for {label}.")
-    limit = byte_limit()
-    data = bytearray()
-    for chunk in response.iter_content(chunk_size=65536):
-        if len(data) + len(chunk) > limit:
-            raise SpecParseError(f"Postman response exceeds {limit} bytes")
-        data.extend(chunk)
     try:
-        payload = json.loads(data)
-    except (ValueError, RecursionError) as exc:
+        payload = response.json()
+    except ValueError as exc:
         raise SpecParseError(f"Postman API returned non-JSON for {label}") from exc
     if not isinstance(payload, dict):
         raise SpecParseError(f"Unexpected Postman API response shape for {label}")

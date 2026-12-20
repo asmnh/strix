@@ -3,15 +3,46 @@ title: "Contributing"
 description: "Contribute to Strix development"
 ---
 
-## Local development
+## Development Setup
 
-Use the fork at `github.com/asmnh/strix` and review updates from `downstream` separately. GitHub Actions is disabled. Builds, generated assets and verification stay local. Keep private model credentials, session state, images and build caches out of the checkout and public reports.
+### Prerequisites
 
-Use Python 3.12 or newer, uv and the committed lock. `make install` and `make dev-install` sync offline and allow only the local `strix-agent` package to build from source for editable installation. Cache the pinned Hatchling backend, its dependencies and the required platform wheels first. `make dev-install` also needs the development group. `make setup-dev` additionally installs Git hooks.
+- Python 3.12+
+- Latest Go 1.24.x patch (only for Bubble Tea TUI development and release artifacts)
+- Docker (running)
+- [uv](https://docs.astral.sh/uv/)
+- Git
 
-The npm and Go Make targets need prefilled caches. The recipes in `supply_chain/` separate network acquisition from offline compilation. Routine dependency promotion requires a 14-day release age and manual security review. Keep Vite development servers off shared networks. The runtime viewer uses static assets.
+### Local Development
 
-Read the [operator manual](https://github.com/asmnh/strix/blob/main/docs/README.md#local-builds-and-updates) and [review](https://github.com/asmnh/strix/blob/main/HARDENING-REVIEW.md) for artifact requirements and known issues.
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/usestrix/strix.git
+    cd strix
+    ```
+  </Step>
+  <Step title="Install dependencies">
+    ```bash
+    make setup-dev
+
+    # or manually:
+    uv sync
+    uv run pre-commit install
+    ```
+  </Step>
+  <Step title="Configure LLM">
+    ```bash
+    export STRIX_LLM="openrouter/z-ai/glm-5.3"
+    export LLM_API_KEY="your-api-key"
+    ```
+  </Step>
+  <Step title="Run Strix">
+    ```bash
+    uv run strix --target https://example.com
+    ```
+  </Step>
+</Steps>
 
 ## Contributing Skills
 
@@ -44,12 +75,39 @@ Skills are specialized knowledge packages that enhance agent capabilities. They 
 - Small, focused functions
 - Meaningful variable names
 
-## Package builds
+## Package Builds
 
-The viewer source is under `strix/interface/viewer/frontend`. Commit reviewed changes to the corresponding `strix/interface/viewer/static` output. The checked-in app serves static files through Python.
+Editable installs do not require Go; they run the TUI from source (`go run`).
 
-An editable install skips the sidecar hook. Running the source TUI needs a local Go toolchain and modules. Platform wheels include the matching `strix/bin/strix-tui`. The hook either checks a prebuilt sidecar using `STRIX_TUI_SHA256` or compiles from local Go inputs offline. From the repository root, `docker buildx bake -f supply_chain/docker-bake.hcl` builds the UI, checks the viewer output and platform sidecar digest, packages the wheel and loads the controller and network images locally. The sandbox remains separate.
+Wheels are intentionally strict: they always bundle the matching Go sidecar and
+are platform-specific.
 
-## Reporting issues
+```bash
+make wheel
+```
 
-Keep reports private until sanitized. Omit run directories, internal endpoints, session links, tokens and sensitive logs from public issues.
+The build hook (`scripts/tui_sidecar_hook.py`) requires Go 1.24.x or newer, embeds
+the sidecar as `strix/bin/strix-tui`, and assigns the current platform tag.
+Frozen releases built by `scripts/build.sh` and `strix.spec` also require the
+sidecar.
+
+## Reporting Issues
+
+Include:
+
+- Python version and OS
+- Strix version (`strix --version`)
+- LLM being used
+- Full error traceback
+- Steps to reproduce
+
+## Community
+
+<CardGroup cols={2}>
+  <Card title="Discord" icon="discord" href="https://discord.gg/strix-ai">
+    Join the community for help and discussion.
+  </Card>
+  <Card title="GitHub Issues" icon="github" href="https://github.com/usestrix/strix/issues">
+    Report bugs and request features.
+  </Card>
+</CardGroup>

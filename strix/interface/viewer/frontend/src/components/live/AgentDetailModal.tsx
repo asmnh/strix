@@ -35,20 +35,20 @@ export function AgentDetailModal({
   agent,
   events,
   approvalHistory = [],
-  steerableRun,
+  steerable,
   onClose,
 }: {
   open: boolean;
   agent: TranscriptAgent | null;
   events: TranscriptEvent[];
   approvalHistory?: ApprovalHistoryEntry[];
-  steerableRun: string | null;
+  steerable: boolean;
   onClose: () => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(false);
 
-  // Keep the modal mounted through its exit animation.
+  // Keep the modal mounted through its exit animation (see UpgradeModal).
   const [render, setRender] = useState(open);
   const [state, setState] = useState<"open" | "closed">(open ? "open" : "closed");
   // Defer the (heavy) transcript one frame so the shell + fade paint instantly
@@ -158,10 +158,9 @@ export function AgentDetailModal({
           )}
         </div>
 
-        {steerableRun && (
+        {steerable && (
           <div className="border-t border-[#222] px-5 py-3">
             <ScanPromptComposer
-              runName={steerableRun}
               agents={[shownAgent]}
               fixedAgentId={shownAgent.id}
               className="mt-0"

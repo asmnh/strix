@@ -1,39 +1,55 @@
-# Why this fork exists
+<p align="center">
+  <a href="https://strix.ai/">
+    <img src="https://github.com/usestrix/.github/raw/main/imgs/cover.png" alt="Strix Banner" width="100%">
+  </a>
+</p>
 
-[Operator manual](docs/README.md) · [Disconnected quickstart](docs/quickstart.mdx) · [Review and known gaps](HARDENING-REVIEW.md)
+<div align="center">
 
-I want to run Strix against projects I control, using a model I run myself. A scan can put source code, credentials and private findings in the same conversation. I want to know which services receive that information, what the agent can change on my machine and when a run is getting out of hand.
+# Strix
 
-The goal is to keep the parts of Strix that make it useful while giving the operator more control over those decisions.
+### The open-source AI pentesting tool. Autonomous AI hackers that find and fix your app’s vulnerabilities.
 
-| Fork decision | Why |
-| --- | --- |
-| Remove product analytics, Strix Cloud accounts, email verification, report relay and automatic updates. Keep the local viewer and usage accounting. | Opening a report or starting a local session shouldn't require a vendor account or send an analytics event. |
-| Default to private inference. Allow a hosted-provider build and an explicit per-launch override in either direction. | Operators should know where prompts go before the first request. A stored key or failed connection shouldn't silently change that choice. |
-| Use a dedicated Docker daemon inside OrbStack, explicit workspace mounts and inspectable controller settings. Keep staged inputs in Docker volumes. | I want to edit a selected project and resume long runs without handing the controller my everyday Docker socket or entire home directory. |
-| Make activity, resource limits and cleanup failures visible. | A local model can consume hours of compute while the displayed dollar cost stays at zero. I want to notice that early and be able to stop it. |
-| Build locally, pin reviewed inputs and wait 14 days for routine updates. Review urgent security fixes manually. | The delay gives maintainers time to spot bad releases. The sandbox image contains a locally generated interception key, so the image and its cache stay local. |
+<br/>
 
-The CLI, TUI, browser viewer, proxy, web search, remote Git, MCP and skills stay in scope. **Private inference does not make a run offline.** Search queries, repository requests and configured integrations can still send data elsewhere. Public internet access and the Mac host gateway are intentional. The controls reduce accidental access and unwanted communications. They cannot safely contain malware.
 
-Read the [roadmap](HARDENING.md), [implementation plan](HARDENING-PLAN.md) and [Phase 0 baseline](HARDENING-BASELINE.md) for the decisions, current behavior and remaining checks.
+<a href="https://docs.strix.ai"><img src="https://img.shields.io/badge/Docs-docs.strix.ai-2b9246?style=for-the-badge&logo=gitbook&logoColor=white" alt="Docs"></a>
+<a href="https://strix.ai"><img src="https://img.shields.io/badge/Website-strix.ai-f0f0f0?style=for-the-badge&logoColor=000000" alt="Website"></a>
+[![](https://dcbadge.limes.pink/api/server/strix-ai)](https://discord.gg/strix-ai)
 
-> [!IMPORTANT]
-> **With no arguments, the controller checks the boundary and exits.** It also accepts [local report, certificate and help commands](docs/README.md#local-controller-commands). It does not launch the autonomous engine. The [local build](docs/README.md#quickstart) supplies its own controller base. The sandbox still uses its separate local build and CA approval. The [verification record](HARDENING-REVIEW.md) covers disposable containers. Full application startup and connected traffic remain unverified.
+<a href="https://app.strix.ai?utm_source=github&utm_medium=readme&utm_content=badge_cloud"><img src="https://img.shields.io/badge/Strix%20Cloud-app.strix.ai-2b9246?style=for-the-badge&logoColor=white" alt="Strix Cloud"></a>
+<a href="https://strix.ai/demo?utm_source=github&utm_medium=readme&utm_content=badge_demo"><img src="https://img.shields.io/badge/Try%20Strix%20Enterprise-555555?style=for-the-badge&logoColor=white" alt="Try Strix Enterprise"></a>
+
+<a href="https://github.com/usestrix/strix"><img src="https://img.shields.io/github/stars/usestrix/strix?style=flat-square" alt="GitHub Stars"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-3b82f6?style=flat-square" alt="License"></a>
+<a href="https://pypi.org/project/strix-agent/"><img src="https://img.shields.io/pypi/v/strix-agent?style=flat-square" alt="PyPI Version"></a>
+
+
+<a href="https://discord.gg/strix-ai"><img src="https://github.com/usestrix/.github/raw/main/imgs/Discord.png" height="40" alt="Join Discord"></a>
+<a href="https://x.com/strix_ai"><img src="https://github.com/usestrix/.github/raw/main/imgs/X.png" height="40" alt="Follow on X"></a>
+
+
+<a href="https://trendshift.io/repositories/15362?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-15362" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/15362/weekly" alt="usestrix%2Fstrix | Trendshift" width="250" height="55"/></a>
+<a href="https://trendshift.io/repositories/15362" target="_blank"><img src="https://trendshift.io/api/badge/repositories/15362" alt="usestrix/strix | Trendshift" width="250" height="55"/></a>
+
+</div>
+
+
+> [!TIP]
+> **New!** Strix integrates seamlessly with GitHub Actions and CI/CD pipelines. Automatically scan for vulnerabilities on every pull request and block insecure code before it reaches production - [Get started with no setup required](https://app.strix.ai?utm_source=github&utm_medium=readme&utm_content=tip_ci).
 
 ---
 
+
 ## Strix Overview
 
-This fork is based on [usestrix/strix](https://github.com/usestrix/strix). The examples below describe the self-hosted CLI. Upstream documentation and packages can differ from this checkout.
-
-Strix is an autonomous security assessment tool. Its agents can execute code and make network requests. Use it only with authorization and review every reported finding.
+Strix are autonomous AI penetration testing agents that act just like real hackers - they run your code dynamically, find vulnerabilities, and validate them through actual proofs-of-concept. Built for developers and security teams who need fast, accurate security testing without the overhead of manual pentesting or the false positives of static analysis tools.
 
 **Key Capabilities:**
 
-- **Full pentesting toolkit** - tools supplied by the separately built sandbox
+- **Full pentesting toolkit** - reconnaissance, exploitation, and validation out of the box
 - **Multi-agent orchestration** - teams of AI pentesters that collaborate and scale
-- **Finding validation** - review supporting evidence and coverage before relying on results
+- **Real exploit validation** - working PoCs, not false positives like legacy vulnerability scanners
 - **Developer‑first CLI** - actionable findings with remediation guidance
 - **Auto‑fix & reporting** - generate patches and compliance-ready pentest reports
 
@@ -42,7 +58,9 @@ Strix is an autonomous security assessment tool. Its agents can execute code and
 
 
 <div align="center">
+  <a href="https://strix.ai">
     <img src=".github/screenshot.png" alt="Strix Demo" width="1000" style="border-radius: 16px;">
+  </a>
 </div>
 
 
@@ -51,15 +69,87 @@ Strix is an autonomous security assessment tool. Its agents can execute code and
 - **Application Security Testing** - Detect and validate critical vulnerabilities in your applications
 - **Rapid Penetration Testing** - Get penetration tests done in hours, not weeks, with compliance reports
 - **Bug Bounty Automation** - Automate bug bounty research and generate PoCs for faster reporting
-- **Local reporting** - Review exit status, severity thresholds and saved findings. Hosted Actions are disabled for this fork.
+- **CI/CD Integration** - Run tests in CI/CD to block vulnerabilities before reaching production
 
-## Local builds and updates
+## 🚀 Quick Start
 
-This fork has no public installer, automatic version check or self-update. Use a reviewed local build and provision the sandbox image in the selected daemon before use. The default `STRIX_IMAGE` is `strix-sandbox:dev`, matching the local build helper. Docker now requires a [local image and CA approval record](HARDENING-PHASE-4.md#4a-local-proxy-certificate). A tag can select an image, but only the approved full local ID can be used. Keep the image, its private key and cache local.
+**Prerequisites:**
+- Docker (running)
+- An LLM API key from any [supported provider](https://docs.strix.ai/llm-providers/overview) (OpenAI, Anthropic, Google, etc.)
 
-Build the controller, network image and wheel from a clean checkout with `docker buildx bake -f supply_chain/docker-bake.hcl` on a local Docker builder. The [quickstart](docs/quickstart.mdx) covers OrbStack and the disconnected check. Python and UI inputs are locked. The sandbox build remains separate and uses rolling downloads.
+### Installation & First Scan
 
-This fork removes Strix platform accounts, billing, source uploads, report email and feedback. [Local history](HARDENING-PHASE-2.md#2c-local-services) uses the viewer session. Model-provider authentication is separate.
+```bash
+# Install Strix
+curl -sSL https://strix.ai/install | bash
+
+# Configure your AI provider
+export STRIX_LLM="vercel_ai_gateway/zai/glm-5.3"   # Vercel AI Gateway
+# export STRIX_LLM="openrouter/z-ai/glm-5.3"       # OpenRouter
+export LLM_API_KEY="your-api-key"
+
+# Run your first security assessment
+strix --target ./app-directory
+```
+
+> [!NOTE]
+> First run automatically pulls the sandbox Docker image. Results are saved to `strix_runs/<run-name>`
+
+### Updating
+
+```bash
+# Self-update the standalone binary to the latest release
+strix --update
+
+# ...or re-run the installer
+curl -sSL https://strix.ai/install | bash
+```
+
+Installed with pipx, uv, or pip? `strix --update` prints the matching upgrade command instead (`pipx upgrade strix-agent`, `uv tool upgrade strix-agent`, `pip install --upgrade strix-agent`). Strix also shows a notice with the right command when a new version is available.
+
+---
+
+## Ways to Run Strix
+
+- **Open Source** - free, runs locally with Docker and your own LLM key. [Quick Start](https://docs.strix.ai/quickstart)
+- **Strix Cloud** - no setup, validated findings, one-click autofix, and PR reviews. [Run a pentest →](https://app.strix.ai?intent=pentest&utm_source=github&utm_medium=readme&utm_content=table_cloud)
+- **Enterprise** - SSO, compliance-ready reports, VPC or self-hosted deployment. [Try Strix Enterprise →](https://strix.ai/demo?utm_source=github&utm_medium=readme&utm_content=table_demo)
+
+---
+
+## ☁️ Strix Cloud
+
+Try the Strix full-stack penetration testing platform at **[app.strix.ai](https://app.strix.ai?utm_source=github&utm_medium=readme&utm_content=cloud_heading)** - sign up for free, connect your repos and domains, and launch a pentest in minutes.
+
+- **Validated findings with PoCs** - every vulnerability includes a working proof-of-concept exploit and reproduction steps
+- **One-click autofix** - AI-generated security patches as ready-to-merge pull requests
+- **Continuous pentesting** - always-on vulnerability scanning that keeps pace with your deployments
+- **DevSecOps integrations** - GitHub, GitLab, Bitbucket, Slack, Jira, Linear, and CI/CD pipelines
+- **Continuous learning** - AI that builds on past findings, adapts to your codebase, and reduces false positives over time
+
+[**Run a pentest →**](https://app.strix.ai?intent=pentest&utm_source=github&utm_medium=readme&utm_content=cloud_cta)
+
+## 🏢 Enterprise
+
+Get the same Strix experience with enterprise-grade controls: SSO (SAML/OIDC), custom compliance-ready penetration testing reports (SOC 2, ISO 27001, PCI DSS), dedicated support and SLA, custom deployment options (VPC or self-hosted), BYOK model support, and tailored AI pentesting agents optimized for your environment.
+
+[**Try Strix Enterprise →**](https://strix.ai/demo?utm_source=github&utm_medium=readme&utm_content=enterprise_cta)
+
+---
+
+## 🤖 Use Strix from Your Coding Agent
+
+Strix is agent-ready. Give Claude Code, Cursor, Codex, or any [SKILL.md-compatible](https://agentskills.io) agent the ability to run pentests, fix findings, and set up CI scanning:
+
+```bash
+npx skills add usestrix/strix
+```
+
+This installs nine skills for running pentests, fixing findings, and CI scanning, against code, web apps, APIs, and the OWASP Top 10. Agents can use the local CLI or the managed cloud with the same engine.
+
+See [`AGENTS.md`](AGENTS.md) for the quick reference, [docs.strix.ai/llms.txt](https://docs.strix.ai/llms.txt) for the CLI, and [docs.app.strix.ai](https://docs.app.strix.ai) for the API.
+
+---
 
 ## ✨ Features
 
@@ -100,7 +190,7 @@ Advanced multi-agent orchestration for comprehensive automated penetration testi
 
 ## 🖥️ Local Web Viewer
 
-The native viewer reads saved run files. In the packaged controller, `view` checks the dedicated boundary first. Use the original state volume and reviewed viewer publication.
+Every scan writes its results to disk as it runs. Bring them up in a local dashboard with a single command:
 
 ```bash
 # Open the most recent run
@@ -108,15 +198,18 @@ strix view
 
 # ...or open a specific run by name
 strix view my-run-name
+
+# Expose the viewer on all IPv4 interfaces at a fixed port
+strix view --host 0.0.0.0 --port 8080 --no-open
 ```
 
-Keep the viewer URL and cookie private. A session can read all eligible runs in the same directory and may allow live steering and approvals. See the [viewer guide](docs/usage/viewer.mdx).
+The dashboard shows the findings, a live map of the agent team, and past runs. Nothing leaves your machine, and the UI ships prebuilt. `strix view` binds to `127.0.0.1` and prints a tokened link that grants access to the run, so share it carefully.
+
+See the [viewer documentation](https://docs.strix.ai/usage/viewer) for the options and for reaching the viewer from another machine.
 
 ---
 
 ## Usage Examples
-
-These are application syntax examples for an already provisioned environment. Running the CLI directly on the Mac can select the workstation engine. Dedicated mode uses explicit grants, read-only by default. Keep secrets out of command history.
 
 ### Basic Usage
 
@@ -147,6 +240,9 @@ strix --target postman://<collection-uuid> --target https://api.your-app.com
 ### Advanced Testing Scenarios
 
 ```bash
+# Grey-box authenticated testing
+strix --target https://your-app.com --instruction "Perform authenticated testing using credentials: user:pass"
+
 # Multi-target testing (source code + deployed app)
 strix -t https://github.com/org/app -t https://your-app.com
 
@@ -154,27 +250,93 @@ strix -t https://github.com/org/app -t https://your-app.com
 strix --target-list ./targets.txt
 ```
 
-See the [CLI reference](docs/usage/cli.mdx) for every option, including scan modes, diff scope, instruction files, and budgets.
+See the [CLI reference](https://docs.strix.ai/usage/cli) for every option, including scan modes, diff scope, instruction files, and budgets.
 
 ### Headless Mode
 
-Headless mode reports status without the TUI. Check completion and severity thresholds in addition to the exit code. The budget tracks estimated spend. Missing prices can prevent a budget stop.
+Run Strix programmatically without interactive UI using the `-n/--non-interactive` flag - perfect for servers and automated jobs. The CLI prints real-time vulnerability findings and the final report before exiting. Exits with non-zero code when vulnerabilities are found.
 
 ```bash
 strix -n --target https://your-app.com
 ```
 
+### CI/CD (GitHub Actions)
+
+Strix can be added to your pipeline to run a security test on pull requests with a lightweight GitHub Actions workflow:
+
+```yaml
+name: strix-penetration-test
+
+on:
+  pull_request:
+
+jobs:
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install Strix
+        run: curl -sSL https://strix.ai/install | bash
+
+      - name: Run Strix
+        env:
+          STRIX_LLM: ${{ secrets.STRIX_LLM }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+
+        run: strix -n -t ./ --scan-mode quick
+```
+
+> [!TIP]
+> In CI pull request runs, Strix automatically scopes quick reviews to changed files, which is why the
+> checkout above fetches full history. See the
+> [CI/CD documentation](https://docs.strix.ai/integrations/github-actions) for the details.
+
 ### Configuration
 
-The standard controller requires an explicit private model endpoint and a compatible model name. Review the [inference rules and verification record](HARDENING-PHASE-3.md) before selecting a provider. The optional `--inference-mode private|hosted` flag overrides the controller build for a single invocation, including a resume. Hosted inference and provider login require hosted permission. The login command accepts the flag after `auth login`.
+```bash
+export STRIX_LLM="vercel_ai_gateway/zai/glm-5.3"   # Vercel AI Gateway
+# export STRIX_LLM="openrouter/z-ai/glm-5.3"       # OpenRouter
+export LLM_API_KEY="your-api-key"
 
-The CLI and TUI automatically save recognized settings, including keys and extra headers, in the controller's `~/.strix/cli-config.json` or the selected configuration file. A dedicated settings bind changes the default directory to `/var/lib/strix/settings`. This is sensitive plaintext. The launch permission is separate and is never saved as a preference. The [controller storage guide](containers/boundary/STORAGE.md#private-settings-and-integration-inputs) explains how to select a private settings directory and a separate read-only MCP file. Keep both outside project and export directories. Review [resource caps, input limits and budget warnings](HARDENING-PHASE-4.md#4b-runaway-protection) before choosing limits for a run.
+# Optional
+export LLM_API_BASE="your-api-base-url"  # if using a local model, e.g. Ollama, LMStudio
+```
+
+> [!NOTE]
+> Strix automatically saves your configuration to `~/.strix/cli-config.json`, so you don't have to re-enter it on every run.
+> See the [configuration reference](https://docs.strix.ai/advanced/configuration) for every environment variable.
+
+#### Sign in with a ChatGPT subscription
+
+Instead of a metered API key, you can run Strix on your ChatGPT Plus/Pro subscription:
+
+```bash
+strix auth login chatgpt             # sign in with your ChatGPT account
+export STRIX_LLM="chatgpt/gpt-5.4"   # chatgpt/<model> runs on the subscription
+strix auth status                    # show the active sign-in, or logout to forget it
+```
+
+#### Use the managed platform: `strix cloud`
+
+Run scans on [app.strix.ai](https://app.strix.ai) from the terminal, without Docker or an LLM key:
+
+```bash
+strix cloud login                                  # browser sign-in, one credential per install
+strix cloud scans start --source . --yes --wait    # scan local code, approving the upload
+strix cloud scans start --engagement-type live_test --domain-ids <uuid> --wait
+strix cloud vulns list --severity critical
+```
+
+Every [REST API](https://docs.app.strix.ai) operation has a matching `strix cloud <resource> <verb>` command. Run `strix cloud` to list the resources, and add `help` to a resource to list its verbs. Output is JSON when stdout is not a terminal or when you pass `--json`. Binary downloads are the exception: redirect the raw bytes, or combine `--output FILE --json` for download metadata.
+
+See the [cloud CLI documentation](https://docs.strix.ai/cloud/cli) for scopes, workspaces, billing, and source-upload options.
 
 #### Connect your own MCP servers
 
-Treat MCP programs and skill inputs as trusted controller configuration. Review them before use.
-
-Strix can connect to Model Context Protocol (MCP) servers you list and expose their tools to the agent during a run. Create `mcp-servers.json` in the active settings directory with a JSON list of local `stdio` servers or remote `http` servers:
+Strix can connect to Model Context Protocol (MCP) servers you list and expose their tools to the agent during a run. Create `~/.strix/mcp-servers.json` with a JSON list of local `stdio` servers or remote `http` servers:
 
 ```json
 [
@@ -188,15 +350,36 @@ Strix can connect to Model Context Protocol (MCP) servers you list and expose th
 ]
 ```
 
-Each server's tools are namespaced by `name`, for example `github_list_issues`. See the [MCP documentation](docs/integrations/mcp.mdx) for the full schema, tool filtering, and `stdio` servers.
+Each server's tools are namespaced by `name`, for example `github_list_issues`. See the [MCP documentation](https://docs.strix.ai/integrations/mcp) for the full schema, tool filtering, and `stdio` servers.
+
+**Recommended models for best results:**
+
+- [Z.ai GLM-5.3 on Vercel AI Gateway](https://vercel.com/ai-gateway/models/glm-5.3) - `vercel_ai_gateway/zai/glm-5.3` (recommended)
+- [Z.ai GLM-5.3 on OpenRouter](https://openrouter.ai/z-ai/glm-5.3) - `openrouter/z-ai/glm-5.3` (recommended)
+- [DeepSeek V4.1 Flash on OpenRouter](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017) - `openrouter/deepseek/deepseek-v4.1-flash-1017`
+- [OpenAI GPT-6.1 Sol](https://openai.com/api/) - `openai/gpt-6.1-sol` (needs [Daybreak](https://openai.com/daybreak/) access)
+- [Anthropic Claude Opus 5.5](https://claude.com/platform/api) - `anthropic/claude-opus-5-5` (needs [CVP](https://support.claude.com/en/articles/14604842-cyber-verification-program) access)
+- [Google Gemini 4 Argon](https://cloud.google.com/vertex-ai) - `vertex_ai/gemini-4-argon` (needs [Fairwind](https://deepmind.google/fairwind-program/) access)
+- [DeepSeek V4 Pro](https://platform.deepseek.com) - `deepseek/deepseek-v4-pro`
+- [Moonshot Kimi K3.1 Pro](https://platform.kimi.ai) - `moonshot/kimi-k3.1-pro`
+
+See the [LLM Providers documentation](https://docs.strix.ai/llm-providers/overview) for all supported providers including Vertex AI, Bedrock, Azure, and local models.
 
 ## Documentation
 
-Use the [local documentation](docs/) and the [hardening plan](HARDENING-PLAN.md) for this fork.
+Full documentation is available at **[docs.strix.ai](https://docs.strix.ai)** - including detailed guides for usage, CI/CD integrations, skills, and advanced configuration.
 
 ## Contributing
 
-See the [contributor guide](CONTRIBUTING.md) and [fork pull requests](https://github.com/asmnh/strix/pulls). Keep private findings and run data out of public issues.
+We welcome contributions of code, docs, and new skills - check out our [Contributing Guide](https://docs.strix.ai/contributing) to get started or open a [pull request](https://github.com/usestrix/strix/pulls)/[issue](https://github.com/usestrix/strix/issues).
+
+## Join Our Community
+
+Have questions? Found a bug? Want to contribute? **[Join our Discord!](https://discord.gg/strix-ai)**
+
+## Support the Project
+
+**Love Strix?** Give us a ⭐ on GitHub!
 
 ## Acknowledgements
 
@@ -206,3 +389,5 @@ Strix builds on the incredible work of open-source projects like [LiteLLM](https
 > [!WARNING]
 > **Authorized use only.** Strix actively tests the targets you point it at, so only run it against systems you own or have **explicit, written permission** to test, and stay within the agreed scope. Unauthorized testing is illegal in most jurisdictions.
 > You alone are responsible for obtaining authorization and complying with the law. Strix is provided "as is" with no warranty or liability for misuse.
+
+</div>

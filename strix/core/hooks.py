@@ -20,8 +20,6 @@ if TYPE_CHECKING:
     from agents.items import ModelResponse, TResponseInputItem
     from agents.tool import Tool
 
-    from strix.runtime.limits import LimitNotices
-
 
 logger = logging.getLogger(__name__)
 
@@ -191,14 +189,12 @@ class ReportUsageHooks(RunHooks[dict[str, Any]]):
         interactive: bool = False,
         budget_policy: BudgetPolicy = "stop",
         record_tool_timings: bool = False,
-        notices: LimitNotices | None = None,
     ) -> None:
         _validate_budget(max_budget_usd)
         if max_turns is not None and max_turns <= 0:
             raise ValueError("max_turns must be a positive integer")
         if budget_policy not in ("stop", "pause"):
             raise ValueError(f"unknown budget_policy: {budget_policy!r}")
-        self._notices = notices
         self._model = model
         self._max_budget_usd = max_budget_usd
         self._budget_increment = max_budget_usd
@@ -291,8 +287,6 @@ class ReportUsageHooks(RunHooks[dict[str, Any]]):
         if not isinstance(requests, int):
             return
         turns_used = requests + 1
-        if self._notices:
-            self._notices.threshold("turns per agent", turns_used, self._max_turns)
         stage = _crossed_stage(turns_used / self._max_turns, _TURN_WARN_BANDS)
         if stage is None:
             return
@@ -424,8 +418,6 @@ class ReportUsageHooks(RunHooks[dict[str, Any]]):
     ) -> None:
         report_state = get_global_report_state()
         if report_state is None:
-            if self._notices:
-                self._notices.usage(0, self._max_budget_usd)
             return
 
         ctx = context.context if isinstance(context.context, dict) else {}
@@ -446,8 +438,6 @@ class ReportUsageHooks(RunHooks[dict[str, Any]]):
         except Exception:
             logger.exception("failed to record SDK usage for agent %s", agent_id)
 
-        if self._notices and self._max_budget_usd is not None:
-            self._notices.usage(report_state.get_total_llm_cost(), self._max_budget_usd)
         if self._budget_policy == "pause":
             # The finished call is paid for and its tool calls still run for free;
             # the agent parks before its next call, in ``on_llm_start``.

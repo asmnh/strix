@@ -8,9 +8,12 @@ one (Anthropic ``request-id``, OpenAI ``x-request-id``), which is what a
 provider's support team asks for when a call was blocked or misbehaved.
 
 The typed fields are the common ground every provider shares (status, ids,
-timing, sizes, tokens, cost). Selected diagnostic headers and bounded details
-supplement them. Omit provider error text, custom headers and credentials from
-these events. Treat remaining metadata as sensitive.
+timing, sizes, tokens, cost). Everything else a provider or SDK reports about
+the attempt travels free-form: the response headers, and a ``details`` object
+with the request parameters, the full usage object, the SDK's hidden
+parameters and the error body. Every string, list and object is bounded. Raw
+request and response bodies are never captured: prompts and completions are
+only ever measured for their size.
 
 Sinks are plain callables. The built-in sink writes one log line per event;
 deployments register their own (a database, a queue) with
@@ -106,9 +109,10 @@ class LlmRequestEvent:
     # Streamed calls only.
     time_to_first_token_ms: int | None = None
     finish_reason: str | None = None
-    # Selected diagnostic response headers, name-normalized, values capped.
+    # Every response header the provider sent, name-normalized, values capped.
     response_headers: dict[str, str] | None = None
-    # Bounded diagnostic metadata.
+    # Free-form: request parameters, full usage object, SDK hidden params,
+    # error body ... sizes bounded.
     details: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -292,7 +296,7 @@ def request_id_from_reply(headers: Mapping[str, Any] | None, text: str | None = 
 
 
 # --------------------------------------------------------------------------- #
-# Diagnostic response headers and details                                    #
+# Free-form telemetry: response headers and details                            #
 # --------------------------------------------------------------------------- #
 
 FINISH_REASON_MAX_CHARS = 128
@@ -310,36 +314,8 @@ def _normalize_header_name(key: object) -> str:
     return str(key).lower().removeprefix(_LITELLM_HEADER_PREFIX).replace("_", "-").strip()
 
 
-_DIAGNOSTIC_HEADERS = frozenset(
-    (
-        *_REQUEST_ID_HEADERS,
-        "retry-after",
-        "x-should-retry",
-        "openai-processing-ms",
-        "content-type",
-        "content-length",
-        "cf-ray",
-    )
-)
-_PRIVATE_FIELDS = (
-    "headers",
-    "authorization",
-    "cookie",
-    "token",
-    "key",
-    "secret",
-    "password",
-    "api-base",
-    "base-url",
-    "credentials",
-    "auth",
-    "body",
-    "extra-query",
-)
-
-
 def headers_from_response(headers: Mapping[str, Any] | None) -> dict[str, str] | None:
-    """Keep only bounded diagnostic headers, excluding cookies and arbitrary vendor data."""
+    """The provider's response headers, name-normalized and value-capped."""
     if not headers:
         return None
     picked: dict[str, str] = {}
@@ -350,9 +326,7 @@ def headers_from_response(headers: Mapping[str, Any] | None) -> dict[str, str] |
         if not text:
             continue
         name = _normalize_header_name(key)
-        if name not in _DIAGNOSTIC_HEADERS and not name.startswith(
-            ("anthropic-ratelimit-", "x-ratelimit-", "ratelimit-")
-        ):
+        if not name:
             continue
         picked.setdefault(name, text[:HEADER_VALUE_MAX_CHARS])
         if len(picked) >= HEADERS_MAX_COUNT:
@@ -377,8 +351,6 @@ def _bounded_value(value: object, depth: int) -> object:  # noqa: PLR0911
         out: dict[str, object] = {}
         for raw_key, item in cast("Mapping[object, object]", value).items():
             key = str(raw_key)
-            if _normalize_header_name(key).endswith(_PRIVATE_FIELDS):
-                continue
             cleaned = _bounded_value(item, depth + 1)
             if cleaned is None or cleaned in ({}, []):
                 continue
@@ -580,10 +552,13 @@ def _litellm_request_details(kwargs: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _exception_details(exc: BaseException | None) -> dict[str, Any] | None:
-    """Keep typed fields without persisting the provider response body."""
+    """What the SDK exception says beyond its message: the error body and its typed fields."""
     if exc is None:
         return None
     error: dict[str, Any] = {}
+    body = _error_body(exc)
+    if body is not None:
+        error["body"] = body
     for name in ("code", "param", "type", "llm_provider", "max_retries", "num_retries"):
         value = getattr(exc, name, None)
         if isinstance(value, str | int) and not isinstance(value, bool):
@@ -862,7 +837,7 @@ def _litellm_failure(
         status_code=status_code,
         provider_request_id=request_id_from_reply(reply_headers, error_message),
         error_type=error_type,
-        error_message=None,
+        error_message=error_message,
         response_bytes=response_bytes,
         response_headers=headers_from_response(reply_headers),
         details=merge_details(
@@ -973,7 +948,7 @@ def _log_line_sink(event: LlmRequestEvent) -> None:
         f"{event.cost_usd:.6f}" if event.cost_usd is not None else "-",
         event.agent_id or "-",
         event.retry_attempt,
-        f" error={event.error_type}" if event.outcome == "error" else "",
+        f" error={event.error_type}: {event.error_message}" if event.outcome == "error" else "",
     )
 
 
@@ -1136,7 +1111,7 @@ class RequestLoggingModel(Model):
             status_code=status,
             provider_request_id=request_id or base.provider_request_id,
             error_type=_cancel_reason(exc) or type(exc).__name__,
-            error_message=_abandonment_message(exc),
+            error_message=_abandonment_message(exc) or clean_error_message(exc),
             response_bytes=_exception_body_size(exc, status),
             response_headers=headers_from_response(error_headers) or base.response_headers,
             details=merge_details(

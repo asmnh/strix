@@ -467,15 +467,38 @@ def test_scan_targets_drop_empty_and_duplicate_entries() -> None:
     assert build_scan_targets(config) == ["https://app.example.com"]
 
 
-@pytest.mark.parametrize("provider", ["openrouter", "vercel_ai_gateway", "anthropic"])
-def test_no_provider_attribution(provider: str) -> None:
-    assert make_model_settings(None, model_name=f"{provider}/test").extra_headers is None
+def test_openrouter_attribution_rides_on_the_request_headers() -> None:
+    # litellm.headers is ignored once a request carries any header of its own,
+    # so the attribution must be part of the per-request headers.
+    headers = make_model_settings(
+        None, model_name="openrouter/anthropic/claude-sonnet-4-5"
+    ).extra_headers
+    assert headers == {
+        "HTTP-Referer": "https://strix.ai",
+        "X-Title": "Strix",
+        "X-OpenRouter-Categories": "security,agent-framework",
+    }
 
 
-def test_operator_headers_are_preserved() -> None:
-    custom = {"X-Title": "Custom", "X-Tenant": "acme"}
-    settings = make_model_settings(None, model_name="openrouter/test", extra_headers=custom)
-    assert settings.extra_headers == custom
+def test_vercel_ai_gateway_attribution_rides_on_the_request_headers() -> None:
+    headers = make_model_settings(None, model_name="vercel_ai_gateway/zai/glm-5.3").extra_headers
+    assert headers == {"HTTP-Referer": "https://strix.ai", "X-Title": "Strix"}
+
+
+def test_openrouter_attribution_absent_for_other_providers() -> None:
+    assert make_model_settings(None, model_name="anthropic/claude-sonnet-4-5").extra_headers is None
+
+
+def test_user_headers_override_openrouter_attribution() -> None:
+    headers = make_model_settings(
+        None,
+        model_name="openrouter/anthropic/claude-sonnet-4-5",
+        extra_headers={"X-Title": "Custom", "X-Tenant": "acme"},
+    ).extra_headers
+    assert headers is not None
+    assert headers["X-Title"] == "Custom"
+    assert headers["X-Tenant"] == "acme"
+    assert headers["HTTP-Referer"] == "https://strix.ai"
 
 
 def test_reasoning_effort_sent_as_configured_and_none_omitted() -> None:

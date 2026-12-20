@@ -15,9 +15,8 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
-from strix.config import codex, inference, load_settings, persist_current
-from strix.config.loader import check_inference_aliases
-from strix.core.paths import run_dir_for, runs_label
+from strix.config import codex, load_settings, persist_current
+from strix.core.paths import RUNS_DIR_NAME, run_dir_for
 from strix.interface.cli_args import (
     FAIL_ON_SEVERITIES,
     ResumeError,
@@ -28,7 +27,7 @@ from strix.interface.cli_args import (
 )
 from strix.interface.environment import (
     check_docker_installed,
-    require_local_image,
+    pull_docker_image,
     validate_environment,
 )
 from strix.interface.interactive import (
@@ -41,20 +40,29 @@ from strix.interface.scan_setup import (
     preflight_model_connection,
     preflight_request,
     prepare_run,
+    telemetry_start,
+)
+from strix.interface.update_check import (
+    is_binary_install,
+    notify_update,
+    prompt_update_if_available,
+    restart_after_update,
+    start_background_check,
 )
 from strix.interface.utils import (
     build_final_stats_text,
 )
 from strix.llm.warmup import start_import_warmup, wait_for_import_warmup
-from strix.local_logging import setup_console_logging
+from strix.telemetry import posthog, report_error, scarf, set_scan_phase
+from strix.telemetry.logging import setup_console_logging
 
 
 logger = logging.getLogger(__name__)
 
 _ROOT_SUBCOMMAND_HELP = """
 Additional commands:
+  strix cloud ...          Use the managed Strix platform
   strix auth ...           Manage model-subscription sign-in
-  strix review-ca ...      Check public CA evidence without saving or approving it
   strix view [RUN]         View a completed or running scan
   strix completions SHELL  Generate zsh, bash, or fish tab completion
 """
@@ -94,8 +102,8 @@ def _subscription_error_hint(exc: BaseException) -> str | None:
         or "invalid_grant" in joined
     ):
         return (
-            "Your ChatGPT sign-in expired or was revoked. Hosted permission is required.\n"
-            "  strix auth login chatgpt --inference-mode hosted"
+            "Your ChatGPT sign-in has expired or was revoked. Sign in again:\n"
+            "  strix auth login chatgpt"
         )
     return None
 
@@ -247,6 +255,19 @@ def display_completion_message(args: argparse.Namespace, results_path: Path) -> 
     console.print("\n")
     console.print(panel)
     console.print()
+    console.print(
+        "[#60a5fa]strix.ai[/]  [dim]·[/]  "
+        "[#60a5fa]docs.strix.ai[/]  [dim]·[/]  "
+        "[#60a5fa]discord.gg/strix-ai[/]"
+    )
+    if not args.non_interactive:
+        console.print(
+            "[dim]Run a pentest in Strix Cloud[/]  [#60a5fa]app.strix.ai[/]  [dim]·[/]  "
+            "[dim]Enterprise[/]  [#60a5fa]strix.ai/demo[/]"
+        )
+    console.print()
+    if not args.non_interactive:
+        notify_update(console)
 
 
 def findings_fail_build(reports: list[dict[str, Any]], fail_on: str | None) -> bool:
@@ -342,6 +363,7 @@ def _fall_back_to_headless(args: argparse.Namespace) -> None:
     if args.non_interactive or args.resume_picker or terminal_attached():
         return
     if args.needs_setup:
+        report_error("no_terminal_for_setup")
         _print_error_panel(
             "NO TERMINAL ATTACHED",
             "The interactive interface needs a terminal and no target was given.\n"
@@ -358,7 +380,7 @@ def _pick_run_to_resume(args: argparse.Namespace) -> None:
     from strix.report.runs import list_run_summaries
 
     try:
-        chosen = pick_run(list_run_summaries(), runs_dir=runs_label().removeprefix("./"))
+        chosen = pick_run(list_run_summaries(), runs_dir=RUNS_DIR_NAME)
     except PickerUnavailableError as exc:
         _print_cli_error(resume_run_list_message(f"{exc}."))
         sys.exit(2)
@@ -379,17 +401,21 @@ def _bootstrap_scan(args: argparse.Namespace) -> None:
     Start-screen launches skip this: they verify the model and prepare the
     run once the user has entered a target.
     """
+    set_scan_phase("preflight")
     try:
         asyncio.run(warm_up_llm())
     except ModelConnectionError as exc:
+        report_error("model_connection_failed", exc)
         _print_model_connection_error(exc)
         sys.exit(1)
     persist_current()
     try:
         prepare_run(args)
     except ValueError as e:
+        report_error("scan_preparation_failed", e)
         _print_error_panel("SCAN PREPARATION FAILED", str(e))
         sys.exit(1)
+    telemetry_start(args)
 
 
 def _force_utf8_streams() -> None:
@@ -415,12 +441,6 @@ def main() -> None:
             Console().print(_ROOT_SUBCOMMAND_HELP.strip(), markup=False)
             raise SystemExit(exc.code) from None
 
-    if sys.argv[1:2] == ["review-ca"]:
-        from strix.interface.ca_review import run_ca_review
-
-        run_ca_review(sys.argv[2:])
-        return
-
     # `strix view [<run>]` is a viewer-only subcommand, dispatched before the
     # scan argument parser (which requires a target) and before any scan setup.
     if len(sys.argv) > 1 and sys.argv[1] == "view":
@@ -442,25 +462,29 @@ def main() -> None:
 
         sys.exit(run_completions(sys.argv[2:]))
 
-    args = parse_arguments()
-    try:
-        Console(stderr=True).print(inference.select_mode(args.inference_mode))
-        check_inference_aliases()
-        inference.validate_routes(load_settings())
-    except inference.InferenceError as exc:
-        _print_error_panel("INFERENCE POLICY", str(exc))
-        sys.exit(1)
-    except (OSError, TypeError, ValueError):
-        _print_error_panel("CONFIGURATION", "Check settings format, file permissions and paths.")
-        sys.exit(1)
+    # `strix cloud …` drives the managed platform (app.strix.ai) and exits;
+    # it needs no target, Docker, or scan setup.
+    if len(sys.argv) > 1 and sys.argv[1] == "cloud":
+        from strix.interface.cloud import run_cloud
+
+        sys.exit(run_cloud(sys.argv[2:]))
+
     start_import_warmup()
+
+    args = parse_arguments()
     _fall_back_to_headless(args)
+
+    start_background_check()
+    if not args.non_interactive and prompt_update_if_available(Console()):
+        if is_binary_install() and sys.platform != "win32":
+            restart_after_update()
+        sys.exit(0)
 
     if args.resume_picker:
         _pick_run_to_resume(args)
 
     check_docker_installed()
-    require_local_image()
+    pull_docker_image()
     validate_environment()
 
     # Everything below imports the scan engine; do not race the warm-up thread.
@@ -477,20 +501,26 @@ def main() -> None:
             from strix.interface.cli import run_cli
 
             asyncio.run(run_cli(args))
+            # Headless runs have no user to quit: the agent either finished
+            # (already beaconed as finished_by_tool) or stopped on its own.
+            exit_reason = "agent_stopped"
         else:
             asyncio.run(run_tui(args))
     except InteractiveSetupUnavailableError as exc:
         exit_reason = "error"
+        report_error("interactive_setup_unavailable", exc)
         _print_error_panel("INTERACTIVE SETUP UNAVAILABLE", str(exc))
         sys.exit(1)
     except InteractiveInterfaceExitedError as exc:
         exit_reason = "error"
+        report_error("interactive_interface_exited", exc)
         _print_error_panel("INTERACTIVE INTERFACE STOPPED", f"{exc}.\n{HEADLESS_HINT}")
         sys.exit(1)
     except KeyboardInterrupt:
         exit_reason = "interrupted"
-    except Exception:
+    except Exception as exc:
         exit_reason = "error"
+        report_error("unhandled_exception", exc)
         raise
     finally:
         report_state = get_global_report_state()
@@ -500,9 +530,16 @@ def main() -> None:
                 "stopped",
             )
             report_state.cleanup(status=status)
+            # Best-effort beacons on the way out. They reach the network, so a
+            # second Ctrl-C lands here; abandon them rather than trading a clean
+            # exit for a traceback.
+            with contextlib.suppress(KeyboardInterrupt, Exception):
+                posthog.end(report_state, exit_reason=exit_reason)
+                scarf.end(report_state, exit_reason=exit_reason)
 
     if not args.run_name:
         # Setup mode where the user quit before starting a scan: nothing ran.
+        notify_update(Console())
         return
 
     results_path = run_dir_for(args.run_name)

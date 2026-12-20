@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 import shutil
 import subprocess
@@ -17,7 +16,7 @@ class CustomBuildHook(BuildHookInterface):  # type: ignore[type-arg]
     """Compile the Bubble Tea sidecar and ship it inside the wheel.
 
     The sidecar is the only interactive interface, so every wheel is a
-    platform wheel. Local builds can supply an independently verified binary.
+    platform wheel and a missing Go toolchain is a build failure.
     """
 
     def initialize(self, version: str, build_data: dict[str, Any]) -> None:
@@ -31,40 +30,25 @@ class CustomBuildHook(BuildHookInterface):  # type: ignore[type-arg]
         output = root / "build" / "sidecar" / executable
         output.parent.mkdir(parents=True, exist_ok=True)
 
-        expected = os.environ.get("STRIX_TUI_SHA256")
-        if expected is not None:
-            if output.is_symlink() or hashlib.sha256(output.read_bytes()).hexdigest() != expected:
-                raise RuntimeError("Prebuilt TUI does not match the reviewed SHA-256")
-        else:
-            go = shutil.which("go")
-            if go is None:
-                raise RuntimeError("Go 1.24 or newer is required to build the Bubble Tea TUI")
-            env = os.environ.copy()
-            env.update(
-                CGO_ENABLED="0",
-                GOENV="off",
-                GOWORK="off",
-                GOTOOLCHAIN="local",
-                GOPROXY="off",
-                GONOPROXY="none",
-                GOFLAGS="",
-            )
-            subprocess.run(  # noqa: S603 - fixed build command using the resolved Go binary
-                [
-                    go,
-                    "build",
-                    "-mod=readonly",
-                    "-buildvcs=false",
-                    "-trimpath",
-                    "-ldflags=-s -w",
-                    "-o",
-                    str(output),
-                    "./cmd/strix-tui",
-                ],
-                cwd=root / "strix" / "interface" / "tui",
-                env=env,
-                check=True,
-            )
+        go = shutil.which("go")
+        if go is None:
+            raise RuntimeError("Go 1.24 or newer is required to build the Bubble Tea TUI")
+        env = os.environ.copy()
+        env["CGO_ENABLED"] = "0"
+        subprocess.run(  # noqa: S603 - fixed build command using the resolved Go binary
+            [
+                go,
+                "build",
+                "-trimpath",
+                "-ldflags=-s -w",
+                "-o",
+                str(output),
+                "./cmd/strix-tui",
+            ],
+            cwd=root / "strix" / "interface" / "tui",
+            env=env,
+            check=True,
+        )
 
         build_data["force_include"][str(output)] = f"strix/bin/{executable}"
         build_data["pure_python"] = False

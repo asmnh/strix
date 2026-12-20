@@ -291,7 +291,6 @@ def _reset_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     yield
 
 
-@pytest.mark.usefixtures("hosted_inference")
 def test_get_model_wraps_when_disabled(
     monkeypatch: pytest.MonkeyPatch, _reset_settings: None
 ) -> None:
@@ -305,7 +304,6 @@ def test_get_model_wraps_when_disabled(
     assert isinstance(model._inner, _NonStreamingModel)
 
 
-@pytest.mark.usefixtures("hosted_inference")
 def test_get_model_keeps_streaming_by_default(
     monkeypatch: pytest.MonkeyPatch, _reset_settings: None
 ) -> None:
@@ -319,7 +317,6 @@ def test_get_model_keeps_streaming_by_default(
     assert model._inner._inner is inner
 
 
-@pytest.mark.usefixtures("hosted_inference")
 def test_get_model_guards_subscription_model_but_keeps_it_streaming(
     monkeypatch: pytest.MonkeyPatch, _reset_settings: None
 ) -> None:

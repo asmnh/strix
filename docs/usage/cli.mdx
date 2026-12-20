@@ -3,12 +3,6 @@ title: "CLI Reference"
 description: "Command-line options for Strix"
 ---
 
-These options describe the native application. Direct invocation on the Mac can select the workstation Docker engine. The [packaged controller](/quickstart) defaults to a one-shot preflight. It handles local help, version, certificate review and saved reports. It does not start the autonomous engine.
-
-## Local review
-
-`strix review-ca DIRECTORY --image-id ID --fingerprint SHA256` checks `ca.json` and `ca.crt` against an independently supplied fingerprint. Use a full image ID and a lowercase DER SHA-256 digest. The command prints a draft and makes no trust changes. Review its provenance separately. See [viewer permissions](/usage/viewer) for saved reports.
-
 ## Basic Usage
 
 ```bash
@@ -17,19 +11,13 @@ strix (--target <target> | --target-list <path>) [options]
 
 ## Options
 
-<ParamField path="--inference-mode" type="private | hosted">
-  Override the controller build for one launch. Standard builds use private inference.
-  Omission on resume restores the build default. The same option applies to provider
-  sign-in after `auth login`. Web search and MCP remain independent.
-</ParamField>
-
 <ParamField path="--target, -t" type="string">
   Target to test. Accepts URLs, repositories, local directories, domains, IP addresses, API spec files (OpenAPI/Swagger `.json`/`.yaml`, a Postman collection export), or a live Postman collection by id (`postman://<collection-uuid>`). Can be specified multiple times. Fresh runs require at least one target source: `--target` or `--target-list`.
 
   When the target is an API spec, Strix copies it into the agent's workspace and authorizes the base URLs it declares (including those resolved from a Postman environment) as in-scope hosts - so the agent reads the contract and tests the full declared surface instead of discovering endpoints by crawling. Pair the spec with the deployed base URL (e.g. `--target ./openapi.yaml --target https://api.example.com`) so the agent has a reachable host to attack.
 
   <Note>
-    In dedicated mode local sources require an explicit project grant, read-only by default. A writable grant can immediately change or delete original files. Native installations can mount local sources writable. Use a disposable checkout and review outputs.
+    A local directory is mounted into the sandbox live and **writable**, so the agent edits your real files (`.git` excepted). Commit or stash first.
   </Note>
 
   <Note>
@@ -42,7 +30,7 @@ strix (--target <target> | --target-list <path>) [options]
 </ParamField>
 
 <ParamField path="--instruction" type="string">
-  Custom instructions can persist in shell history and run data and reach model providers. Keep real credentials out of these arguments.
+  Custom instructions for the scan. Use for credentials, focus areas, or specific testing approaches.
 </ParamField>
 
 <ParamField path="--instruction-file" type="string">
@@ -97,11 +85,11 @@ strix (--target <target> | --target-list <path>) [options]
 </ParamField>
 
 <ParamField path="--config" type="string">
-  Select a JSON file in the active private settings directory in dedicated mode. Autosaved settings can include credentials. See [configuration](/advanced/configuration).
+  Path to a custom config file (JSON) to use instead of `~/.strix/cli-config.json`.
 </ParamField>
 
 <ParamField path="--max-budget" type="number">
-  Estimated spend threshold in USD for the whole scan, counted across the
+  Maximum LLM spend in USD for the whole scan, counted cumulatively across the
   root agent and every child agent. The budget is checked after each model
   response.
 
@@ -121,7 +109,7 @@ strix (--target <target> | --target-list <path>) [options]
   root is warned at **70%, 85% and 95%** (it stops at 100%), while sub-agents are
   warned at **75%, 80% and 85%** (they stop at the 90% reserve). In interactive
   mode every agent uses the **70%, 85% and 95%** bands. Percentages shown in the
-  warnings reflect estimated cumulative spend against the full budget.
+  warnings are the real cumulative spend against the full budget.
 
   Must be greater than `0`. Omit the flag for no limit.
 
@@ -153,21 +141,14 @@ strix (--target <target> | --target-list <path>) [options]
   Must be greater than `0`.
 </ParamField>
 
-## History and recovery
-
-Dedicated history lives under `/var/lib/strix/state/strix_runs`. Native history uses `./strix_runs`. Retain the matching staging volume as well as state.
-
-<ParamField path="--resume" type="string">
-  Restore a named run using current grants. Omit the name only for the interactive picker. Fresh targets cannot be combined with resume. Review model permission and restore missing inputs before retrying.
-</ParamField>
-
-A zero dollar estimate can mean missing prices. Limits and cancellation notices are local. Verify cleanup independently and inspect `run.json` for completion even after a zero exit status.
-
 ## Examples
 
 ```bash
 # Basic scan
 strix --target https://example.com
+
+# Authenticated testing
+strix --target https://app.com --instruction "Use credentials: user:pass"
 
 # Focused testing
 strix --target api.example.com --instruction "Focus on IDOR and auth bypass"
@@ -205,6 +186,6 @@ strix --target https://app.com --workspace-file ./openapi.yaml:specs/openapi.yam
 
 | Code | Meaning |
 |------|---------|
-| 0 | No qualifying findings reported in headless mode. Check run status and coverage separately. Interactive exit status does not indicate finding severity. |
+| 0 | Scan completed successfully (interactive mode always exits `0`; in headless mode, `0` means no vulnerabilities were found, or with `--fail-on`, none at or above the threshold; lower findings are still in the report) |
 | 1 | A fatal error occurred before or during the scan (e.g. missing environment variables, Docker unavailable, invalid config file, diff-scope resolution failure, or an unhandled error) |
 | 2 | Vulnerabilities found (headless mode only; with `--fail-on`, at least one finding at or above that severity) |

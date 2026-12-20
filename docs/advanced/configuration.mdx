@@ -7,10 +7,8 @@ Configure Strix using environment variables or a config file.
 
 ## LLM Configuration
 
-This fork defaults to private inference. It requires a private HTTP(S) base and the native compatible transport with a bare or `openai/` model name. Hosted adapter examples on these pages require hosted permission. Keys and persisted settings cannot grant permission. The `--inference-mode` launch flag takes precedence over the controller build for one invocation.
-
 <ParamField path="STRIX_LLM" type="string" required>
-  Private mode accepts a bare name or `openai/` model with an explicit compatible base. The adapter examples below require hosted permission.
+  Model name in LiteLLM format (e.g., `openrouter/z-ai/glm-5.3`, `openai/gpt-6.1-sol`).
 </ParamField>
 
 <ParamField path="STRIX_EFFORT_LLMS" type="string">
@@ -197,6 +195,10 @@ affecting the agents that do the actual testing.
   Postman API key (`PMAK-…`). Enables fetching Postman collections by id as a target (`postman://<collection-uid>`), and Postman environments (`postman://<collection-uid>?env=<environment-uid>`) to resolve collection variables. Not needed when passing a local collection export file.
 </ParamField>
 
+<ParamField path="STRIX_TELEMETRY" default="1" type="string">
+  Telemetry toggle. Set to `0`, `false`, `no`, or `off` to disable telemetry (PostHog, Scarf, OTEL).
+</ParamField>
+
 <ParamField path="STRIX_RUN_RECORD_TIMINGS" default="false" type="boolean">
   Record every LLM request's and tool call's timing in `run.json`, under `llm_requests` and `tool_calls`. Adds about 0.5 MB to a typical scan's `run.json`.
 </ParamField>
@@ -205,18 +207,38 @@ affecting the agents that do the actual testing.
   Extra skill directories, separated by the OS path separator (`:` on Linux and macOS). Each directory uses the `<category>/<name>.md` layout of the built-in skills. Skills in these directories replace built-in skills with the same path. `--skills-dir` adds directories in front of this list. See [Skills](/advanced/skills#add-your-own-skills).
 </ParamField>
 
+<ParamField path="TRACELOOP_BASE_URL" type="string">
+  OTLP/Traceloop base URL for remote OpenTelemetry export. If unset, Strix keeps traces local only.
+</ParamField>
+
+<ParamField path="TRACELOOP_API_KEY" type="string">
+  API key used for remote trace export. Remote export is enabled only when both `TRACELOOP_BASE_URL` and `TRACELOOP_API_KEY` are set.
+</ParamField>
+
+<ParamField path="TRACELOOP_HEADERS" type="string">
+  Optional custom OTEL headers (JSON object or `key=value,key2=value2`). Useful for Langfuse or custom/self-hosted OTLP gateways.
+</ParamField>
+
+When remote OTEL vars are not set, Strix still writes complete run telemetry locally to:
+
+```bash
+strix_runs/<run_name>/events.jsonl
+```
+
+When remote vars are set, Strix dual-writes telemetry to both local JSONL and the remote OTEL endpoint.
+
 ## Docker Configuration
 
-<ParamField path="STRIX_IMAGE" default="strix-sandbox:dev" type="string">
-  Locally available Docker image or image ID. No registry pull is attempted.
+<ParamField path="STRIX_IMAGE" default="ghcr.io/usestrix/strix-sandbox:1.4.2" type="string">
+  Docker image to use for the sandbox container.
 </ParamField>
 
 <ParamField path="DOCKER_HOST" type="string">
-  In the dedicated profile Compose sets `unix:///run/strix-dind/docker.sock` and the matching project identity. Do not substitute a workstation socket or a TCP listener. Native Docker context discovery applies only outside that profile.
+  Docker daemon address, for example `unix:///var/run/docker.sock` or `tcp://10.0.0.5:2375`. When not set, Strix connects to the same daemon as the `docker` CLI: the current docker context (`docker context use`), then the default socket. Docker Desktop, OrbStack and Colima register their sockets as contexts, so no extra configuration is needed for them.
 </ParamField>
 
 <ParamField path="STRIX_RUNTIME_BACKEND" default="docker" type="string">
-  Dedicated mode requires Docker. Approve the local image ID and CA before use.
+  Runtime backend for the sandbox environment.
 </ParamField>
 
 ## Sandbox Configuration
@@ -229,25 +251,39 @@ affecting the agents that do the actual testing.
   Timeout in seconds for connecting to the sandbox container.
 </ParamField>
 
-## Resource controls
+## Config File
 
-Optional Docker limits use `STRIX_SANDBOX_MEM_LIMIT`, `STRIX_SANDBOX_PIDS_LIMIT`, `STRIX_SANDBOX_CPUS`, `STRIX_SANDBOX_SHM_SIZE` and `STRIX_SANDBOX_STORAGE_SIZE`. Blank values defer to Docker. Storage support depends on the driver. `STRIX_SANDBOX_LOG_MAX_SIZE` and `STRIX_SANDBOX_LOG_MAX_FILE` default to 50m and 3. Controller logs and volumes are separate.
+Strix stores configuration in `~/.strix/cli-config.json`. You can also specify a custom config file:
 
-`STRIX_INPUT_MAX_BYTES` defaults to 16 MiB per selected file. `STRIX_WORKSPACE_MAX_BYTES` defaults to 64 MiB per workspace upload. Neither constrains an entire mounted tree.
+```bash
+strix --target ./app --config /path/to/config.json
+```
 
-## Config file
-
-The CLI and TUI can persist keys, headers and body options as plaintext in `cli-config.json`. Default to `~/.strix` or use the dedicated settings mount at `/var/lib/strix/settings`. A dedicated `--config` must name a separate JSON file directly in the active directory. Protect it with owner-only permissions. An unset environment variable may leave a saved value in place.
-
-This illustrates the file structure with a fictional private model and a loopback endpoint. Loopback refers to the controller namespace. Select the actual approved destination independently.
+**Config file format:**
 
 ```json
 {
   "env": {
-    "STRIX_LLM": "internal-model",
-    "LLM_API_BASE": "http://127.0.0.1:8080/v1"
+    "STRIX_LLM": "openrouter/z-ai/glm-5.3",
+    "LLM_API_KEY": "sk-...",
+    "STRIX_REASONING_EFFORT": "high"
   }
 }
 ```
 
-Review [private routes](/llm-providers/local), including secondary models. The [operator manual](https://github.com/asmnh/strix/blob/main/docs/README.md) covers mounts, network grants, proxy approval and recovery.
+## Example Setup
+
+```bash
+# Required
+export STRIX_LLM="openrouter/z-ai/glm-5.3"
+export LLM_API_KEY="sk-..."
+
+# Optional: Enable web search (Exa preferred, Perplexity supported)
+export EXA_API_KEY="..."
+export PERPLEXITY_API_KEY="pplx-..."
+
+# Optional: Custom timeouts
+export LLM_TIMEOUT="600"
+export STRIX_SANDBOX_EXECUTION_TIMEOUT="300"
+
+```

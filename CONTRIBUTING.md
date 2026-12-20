@@ -2,15 +2,43 @@
 
 Thank you for your interest in contributing to Strix! This guide will help you get started with development and contributions.
 
-## Local development
+## 🚀 Development Setup
 
-Use the fork at `github.com/asmnh/strix` and review updates from `downstream` separately. GitHub Actions is disabled. Builds, generated assets and verification stay local. Keep private model credentials, session state, images and build caches out of the checkout and public reports.
+### Prerequisites
 
-Use Python 3.12 or newer, uv and the committed lock. `make install` and `make dev-install` sync offline and allow only the local `strix-agent` package to build from source for editable installation. Cache the pinned Hatchling backend, its dependencies and the required platform wheels first. `make dev-install` also needs the development group. `make setup-dev` additionally installs Git hooks.
+- Python 3.12+
+- Latest Go 1.24.x patch (only for Bubble Tea TUI development and release artifacts)
+- Docker (running)
+- [uv](https://docs.astral.sh/uv/) (for dependency management)
+- Git
 
-The npm and Go Make targets need prefilled caches. The recipes in `supply_chain/` separate network acquisition from offline compilation. Routine dependency promotion requires a 14-day release age and manual security review. Keep Vite development servers off shared networks. The runtime viewer uses static assets.
+### Local Development
 
-Read the [operator manual](docs/README.md#local-builds-and-updates) and [review](HARDENING-REVIEW.md) for the actual artifact requirements and known issues.
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/usestrix/strix.git
+   cd strix
+   ```
+
+2. **Install development dependencies**
+   ```bash
+   make setup-dev
+
+   # or manually:
+   uv sync
+   uv run pre-commit install
+   ```
+
+3. **Configure your LLM provider**
+   ```bash
+   export STRIX_LLM="openrouter/z-ai/glm-5.3"   # or vercel_ai_gateway/zai/glm-5.3
+   export LLM_API_KEY="your-api-key"
+   ```
+
+4. **Run Strix in development mode**
+   ```bash
+   uv run strix --target https://example.com
+   ```
 
 ## 📚 Contributing Skills
 
@@ -72,12 +100,48 @@ We welcome feature ideas! Please:
 - Consider implementation approach
 - Be open to discussion
 
+## 🖥️ Local viewer SPA
+
+`strix view` serves a prebuilt web UI whose source lives in
+`strix/interface/viewer/frontend/` (a Vite + React project) and whose built output is
+committed to `strix/interface/viewer/static/` and shipped in the package. End users never
+run a JS build. If you change anything under `strix/interface/viewer/frontend/`, rebuild
+and commit the output:
+
+```bash
+make viewer   # or: cd strix/interface/viewer/frontend && npm ci && npm run build
+```
+
+Commit both the source change and the regenerated `strix/interface/viewer/static/`.
+
 ## Package builds
 
-The viewer source is under `strix/interface/viewer/frontend`. Commit reviewed changes to the corresponding `strix/interface/viewer/static` output. The checked-in app serves static files through Python.
+Editable installs do not need Go; they run the TUI from source (`go run`).
 
-An editable install skips the sidecar hook. Running the source TUI needs a local Go toolchain and modules. Platform wheels include the matching `strix/bin/strix-tui`. The hook either checks a prebuilt sidecar using `STRIX_TUI_SHA256` or compiles from local Go inputs offline. From the repository root, `docker buildx bake -f supply_chain/docker-bake.hcl` builds the UI, checks the viewer output and platform sidecar digest, packages the wheel and loads the controller and network images locally. The sandbox remains separate.
+Wheels always bundle the matching Go sidecar and are platform-specific:
 
-## Community
+```bash
+make wheel
+```
 
-Use [fork issues](https://github.com/asmnh/strix/issues) for sanitized reports only. Contact the maintainer privately about sensitive findings.
+The build hook (`scripts/tui_sidecar_hook.py`) compiles the sidecar, embeds it as
+`strix/bin/strix-tui`, and assigns the current platform tag. It requires Go
+1.24.x or newer and fails rather than producing a wheel without the sidecar.
+`scripts/build.sh` and `strix.spec` are likewise strict for frozen PyInstaller
+releases.
+
+## 🤝 Community
+
+- **Discord**: [Join our community](https://discord.gg/strix-ai)
+- **Issues**: [GitHub Issues](https://github.com/usestrix/strix/issues)
+
+## ✨ Recognition
+
+We value all contributions! Contributors will be:
+- Listed in release notes
+- Thanked in our Discord
+- Added to contributors list (coming soon)
+
+---
+
+**Questions?** Reach out on [Discord](https://discord.gg/strix-ai) or create an issue. We're here to help!

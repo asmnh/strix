@@ -26,8 +26,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
-from strix.core.network import viewer_address
-from strix.core.paths import has_run_record, run_record_path
+from strix.core.paths import run_record_path
+from strix.interface.viewer import auth
 from strix.interface.viewer.transcript import (
     build_run_state,
     primary_target,
@@ -54,32 +54,11 @@ def bundle_is_built() -> bool:
     return (bundle_dir() / "index.html").is_file()
 
 
-def _viewer_run(path: Path) -> bool:
-    """Do not follow links to other runs or external artifacts during replay."""
-    if path.is_symlink() or run_record_path(path).is_symlink() or not has_run_record(path):
-        return False
-    state = path / ".state"
-    if state.is_symlink():
-        return False
-    artifacts = (
-        path / "vulnerabilities.json",
-        path / "penetration_test_report.md",
-        state / "agents.json",
-        state / "agents.db",
-        state / "agents.db-wal",
-        state / "agents.db-shm",
-        state / "agents.db-journal",
-    )
-    return all(
-        not item.is_symlink() and (not item.exists() or item.is_file()) for item in artifacts
-    )
-
-
-def viewer_run_dirs(base_dir: Path) -> list[Path]:
+def _iter_run_dirs(base_dir: Path) -> list[Path]:
     """Every run directory under ``base_dir``, newest first by record mtime."""
-    if base_dir.is_symlink() or not base_dir.is_dir():
+    if not base_dir.is_dir():
         return []
-    run_dirs = [child for child in base_dir.iterdir() if _viewer_run(child)]
+    run_dirs = [child for child in base_dir.iterdir() if run_record_path(child).is_file()]
     run_dirs.sort(key=lambda child: run_record_path(child).stat().st_mtime, reverse=True)
     return run_dirs
 
@@ -88,7 +67,7 @@ def run_list_entry(run_dir: Path) -> dict[str, Any]:
     """Compact summary of a single run for the history list."""
     record = read_run_summary(run_dir)
     return {
-        "name": run_dir.name,
+        "name": record.get("run_name") or run_dir.name,
         "target": primary_target(record),
         "scan_mode": record.get("scan_mode"),
         "status": record.get("status"),
@@ -99,24 +78,33 @@ def run_list_entry(run_dir: Path) -> dict[str, Any]:
     }
 
 
-def build_runs_payload(base_dir: Path) -> dict[str, Any]:
-    runs = [run_list_entry(path) for path in viewer_run_dirs(base_dir)]
-    return {"count": len(runs), "runs": runs}
+def build_runs_payload(base_dir: Path, *, verified: bool) -> dict[str, Any]:
+    """The /api/runs payload. Gates the run list behind email verification.
+
+    The count is always advertised so the UI can tease the history, but the
+    entries only appear once the viewer is verified.
+    """
+    run_dirs = _iter_run_dirs(base_dir)
+    count = len(run_dirs)
+    if not verified:
+        return {"locked": True, "count": count, "runs": []}
+    return {"locked": False, "count": count, "runs": [run_list_entry(d) for d in run_dirs]}
 
 
-def resolve_run_dir(
-    base_dir: Path, run_param: str | None, default_run_dir: Path | None = None
-) -> Path | None:
+def resolve_run_dir(base_dir: Path, run_param: str | None, default_run_dir: Path) -> Path | None:
     """Resolve a ``?run=`` value to a real run directory under ``base_dir``.
 
     Returns ``default_run_dir`` when no run is requested. Rejects traversal and
     unknown runs (returns None) so the caller can answer 404.
     """
-    name = run_param or (default_run_dir.name if default_run_dir else "")
-    if base_dir.is_symlink() or name in {"", ".", ".."} or Path(name).name != name:
+    if not run_param:
+        return default_run_dir
+    base = base_dir.resolve()
+    candidate = (base / run_param).resolve()
+    # Only direct children of the runs base that actually hold a run record.
+    if candidate.parent != base or not run_record_path(candidate).is_file():
         return None
-    candidate = base_dir / name
-    return candidate if _viewer_run(candidate) else None
+    return candidate
 
 
 # Prefix of the cookie carrying the per-process session capability. The bound
@@ -151,7 +139,7 @@ class _ViewerState:
         # exchanged for a session cookie only when presented on the initial page
         # load. It is the request-level authorization the review asked for:
         # reachability of the port (e.g. when bound with ``--host``) is not
-        # enough to read run data, steer a live scan, or
+        # enough to read run data, steer a live scan, trigger a report, or
         # browse history -- the token is never handed to a caller who merely
         # reaches ``/``.
         self.session_token = secrets.token_urlsafe(32)
@@ -166,15 +154,12 @@ def _make_handler(state: _ViewerState) -> type[BaseHTTPRequestHandler]:
 
         def end_headers(self) -> None:
             # The viewer holds controls that act on a click, so no other page may frame it.
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Cache-Control", "no-store")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
             super().end_headers()
 
-        def log_message(self, _format: str, *_args: Any) -> None:
-            # BaseHTTPRequestHandler includes the bootstrap query in the request line.
-            logger.debug("viewer request from %s", self.address_string())
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            logger.debug("viewer %s - %s", self.address_string(), format % args)
 
         def do_GET(self) -> None:
             parts = urlsplit(self.path)
@@ -196,7 +181,19 @@ def _make_handler(state: _ViewerState) -> type[BaseHTTPRequestHandler]:
         def do_POST(self) -> None:
             path = urlsplit(self.path).path
             try:
-                if path == "/api/agents/steer":
+                if path == "/api/event":
+                    self._handle_event()
+                elif path == "/api/auth/otp/start":
+                    self._handle_otp_start()
+                elif path == "/api/auth/otp/verify":
+                    self._handle_otp_verify()
+                elif path == "/api/auth/forget":
+                    self._handle_forget()
+                elif path == "/api/report/send":
+                    self._handle_report_send()
+                elif path == "/api/feedback":
+                    self._handle_feedback()
+                elif path == "/api/agents/steer":
                     self._handle_steer()
                 elif path == "/api/approvals/decide":
                     self._handle_approval_decision()
@@ -210,43 +207,70 @@ def _make_handler(state: _ViewerState) -> type[BaseHTTPRequestHandler]:
                 self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "internal error"})
 
         def _read_body(self) -> dict[str, Any]:
-            lengths = self.headers.get_all("Content-Length", [])
-            if (
-                len(lengths) != 1
-                or not lengths[0].isascii()
-                or not lengths[0].isdecimal()
-                or len(lengths[0]) > 6
-            ):
-                return {}
-            length = int(lengths[0])
-            if length > 65536 or self.headers.get("Transfer-Encoding"):
-                return {}
+            length = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(length) if length else b""
             try:
                 body = json.loads(raw or b"{}")
-            except (ValueError, RecursionError):
+            except json.JSONDecodeError:
                 return {}
             return body if isinstance(body, dict) else {}
 
+        # Funnel events the viewer is allowed to forward. This handler is the
+        # trust boundary: only these event names, with only their known props,
+        # ever reach PostHog. Everything else (including any PII) is dropped.
+        _EMAIL_EVENTS = frozenset(
+            {"email_submitted", "email_verified", "report_sent", "work_email_required"}
+        )
+
+        def _handle_event(self) -> None:
+            body = self._read_body()
+            # Forwarded as anonymous PostHog events that respect the global
+            # telemetry opt-out. Never forward the email, code, or report body:
+            # only the whitelisted event names and their known props are passed.
+            event = body.get("event")
+            if event == "cta_clicked":
+                from strix.telemetry import posthog
+
+                cta = str(body.get("cta") or "unknown")
+                surface = body.get("surface")
+                posthog.viewer_cta_clicked(cta, surface=str(surface) if surface else None)
+            elif event in self._EMAIL_EVENTS:
+                from strix.telemetry import posthog
+
+                purpose = body.get("purpose")
+                posthog.viewer_email_event(str(event), purpose=str(purpose) if purpose else None)
+            elif event == "agent_steered":
+                from strix.telemetry import posthog
+
+                posthog.viewer_agent_steered()
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self.end_headers()
+
         def _handle_api(self, path: str, query: dict[str, list[str]]) -> None:
-            # The local session authorizes the entire run root, including its count.
-            if not self._has_session():
-                self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
-                return
+            # The cross-run history list (/api/runs) unlocks its entries only for
+            # a caller that holds this process's session capability *and* is
+            # email verified, so merely reaching an exposed --host port never
+            # leaks the run list (the payload still advertises the count as a
+            # teaser).
             if path == "/api/runs":
-                payload = build_runs_payload(state.base_dir)
+                unlocked = self._has_session() and auth.is_verified()
+                payload = build_runs_payload(state.base_dir, verified=unlocked)
                 self._send_json(HTTPStatus.OK, payload)
                 return
             if path == "/api/capabilities":
                 # Steering is only possible when the viewer shares a live scan's
                 # coordinator + event loop (the TUI launcher wires a handler).
-                self._send_json(
-                    HTTPStatus.OK,
-                    {
-                        "can_steer": state.steer_handler is not None,
-                        "launched_run": state.run_dir.name,
-                    },
-                )
+                self._send_json(HTTPStatus.OK, {"can_steer": state.steer_handler is not None})
+                return
+            if path == "/api/auth/status":
+                self._handle_auth_status()
+                return
+
+            # All remaining GET endpoints expose run metadata or scan output.
+            # Require the capability even for the run used to launch the viewer;
+            # reachability of an exposed --host port must not grant data access.
+            if not self._has_session():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
                 return
 
             run_values = query.get("run")
@@ -254,6 +278,13 @@ def _make_handler(state: _ViewerState) -> type[BaseHTTPRequestHandler]:
             run_dir = resolve_run_dir(state.base_dir, run_param, state.run_dir)
             if run_dir is None:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown run"})
+                return
+
+            # Any run other than the one used to launch the viewer is part of the
+            # email-gated history. The session check above applies to both paths;
+            # verification adds a second gate for historical run data.
+            if run_dir.resolve() != state.run_dir.resolve() and not auth.is_verified():
+                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "unverified"})
                 return
 
             if path == "/api/run":
@@ -280,14 +311,146 @@ def _make_handler(state: _ViewerState) -> type[BaseHTTPRequestHandler]:
             else:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown endpoint"})
 
+        def _handle_auth_status(self) -> None:
+            # The cached verified email is only disclosed to a caller holding this
+            # process's session capability, so a cookie-less client on an exposed
+            # --host port cannot read it; everyone else looks unverified.
+            # Verification is reported through is_verified() so an expired record
+            # is advertised as unverified -- otherwise the SPA would suppress
+            # re-verification while history stays locked, stranding the user.
+            if not self._has_session():
+                self._send_json(HTTPStatus.OK, {"verified": False, "email": None})
+                return
+            record = auth.read_auth()
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "verified": auth.is_verified(),
+                    "email": record.get("email") if record else None,
+                },
+            )
+
+        def _handle_otp_start(self) -> None:
+            if not self._has_session():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
+                return
+            email = str(self._read_body().get("email") or "").strip()
+            if not email:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_email"})
+                return
+            try:
+                auth.otp_start(email)
+            except auth.RelayError as exc:
+                self._send_relay_error(exc)
+                return
+            self._send_json(HTTPStatus.OK, {"ok": True})
+
+        def _handle_otp_verify(self) -> None:
+            if not self._has_session():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
+                return
+            body = self._read_body()
+            email = str(body.get("email") or "").strip()
+            code = str(body.get("code") or "").strip()
+            if not email or not code:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_code"})
+                return
+            try:
+                result = auth.otp_verify(email, code)
+            except auth.RelayError as exc:
+                self._send_relay_error(exc)
+                return
+            auth.write_auth(
+                email=result.get("email") or email,
+                token=result["token"],
+                verified_at=result.get("expires_at") or "",
+            )
+            verified_email = result.get("email") or email
+            self._send_json(HTTPStatus.OK, {"verified": True, "email": verified_email})
+
+        def _handle_forget(self) -> None:
+            # Clearing the cached verification is a state change, so it requires
+            # this process's session capability: a cookie-less caller on an
+            # exposed --host port must not be able to log the operator out.
+            if not self._has_session():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
+                return
+            auth.forget()
+            self._send_json(HTTPStatus.OK, {"ok": True})
+
+        def _handle_report_send(self) -> None:
+            if not self._has_session():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
+                return
+            record = auth.read_auth()
+            if record is None:
+                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "unverified"})
+                return
+            run_param = str(self._read_body().get("run") or "") or None
+            run_dir = resolve_run_dir(state.base_dir, run_param, state.run_dir)
+            if run_dir is None:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown run"})
+                return
+
+            summary = read_run_summary(run_dir)
+            # Emailing only makes sense for a completed run; a live scan would
+            # send a partial report. The UI hides the entry point, but fail
+            # closed here too so the endpoint can't be driven mid-scan.
+            if not summary.get("finished", False):
+                self._send_json(HTTPStatus.CONFLICT, {"error": "run_not_finished"})
+                return
+
+            from strix.interface.viewer.report_pdf import build_encrypted_report
+
+            pdf_bytes, password, filename = build_encrypted_report(run_dir)
+            run_name = str(summary.get("run_name") or run_dir.name)
+            target = primary_target(summary) or "unknown target"
+            try:
+                # The password is intentionally NOT passed here; only the
+                # encrypted PDF bytes reach the relay.
+                auth.report_send(record["token"], pdf_bytes, filename, run_name, target)
+            except auth.RelayError as exc:
+                self._send_relay_error(exc)
+                return
+            # The password is returned only to a session-authorized browser.
+            self._send_json(
+                HTTPStatus.OK,
+                {"ok": True, "password": password, "filename": filename},
+            )
+
+        # Cap on a feedback message so a runaway client cannot flood the relay.
+        _FEEDBACK_MESSAGE_MAX = 5000
+
+        def _handle_feedback(self) -> None:
+            # Requires this process's session capability, like the other POSTs,
+            # so an exposed --host port can't be used to spam the relay.
+            if not self._has_session():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
+                return
+            body = self._read_body()
+            email = str(body.get("email") or "").strip()
+            message = str(body.get("message") or "").strip()
+            if not email:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_email"})
+                return
+            if not message:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_message"})
+                return
+            message = message[: self._FEEDBACK_MESSAGE_MAX]
+            try:
+                auth.feedback_submit(email, message)
+            except auth.RelayError as exc:
+                self._send_relay_error(exc)
+                return
+            # Server-authoritative: fire only after a successful relay (respects
+            # the telemetry opt-out; no message/email content is sent).
+            from strix.telemetry import posthog
+
+            posthog.viewer_feedback_submitted()
+            self._send_json(HTTPStatus.OK, {"ok": True})
+
         # Cap on a steering message so a runaway client cannot flood the agent.
         _STEER_MESSAGE_MAX = 4000
-
-        def _targets_live_run(self, body: dict[str, Any]) -> bool:
-            if body.get("run") not in (None, state.run_dir.name) or not _viewer_run(state.run_dir):
-                return False
-            status = read_run_summary(state.run_dir).get("status")
-            return status not in {"completed", "stopped", "failed", "interrupted"}
 
         def _handle_approval_decision(self) -> None:
             if not self._has_session():
@@ -305,7 +468,9 @@ def _make_handler(state: _ViewerState) -> type[BaseHTTPRequestHandler]:
             ):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_decision"})
                 return
-            if not self._targets_live_run(body):
+            if body.get("run") not in (None, state.run_dir.name) or read_run_summary(
+                state.run_dir
+            ).get("status") in {"completed", "stopped", "failed", "interrupted"}:
                 self._send_json(HTTPStatus.CONFLICT, {"error": "approvals_unavailable"})
                 return
             if not state.approval_decide(approval_id, approved):
@@ -336,14 +501,26 @@ def _make_handler(state: _ViewerState) -> type[BaseHTTPRequestHandler]:
                 # Standalone / finished-run viewing has no live scan to steer.
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "steering_unavailable"})
                 return
-            if not self._targets_live_run(body):
-                self._send_json(HTTPStatus.CONFLICT, {"error": "steering_unavailable"})
-                return
             delivered = state.steer_handler(agent_id, message)
             if delivered:
                 self._send_json(HTTPStatus.OK, {"ok": True})
             else:
                 self._send_json(HTTPStatus.OK, {"ok": False, "error": "not_delivered"})
+
+        def _send_relay_error(self, exc: auth.RelayError) -> None:
+            status_by_code = {
+                "rate_limited": HTTPStatus.TOO_MANY_REQUESTS,
+                "invalid_email": HTTPStatus.BAD_REQUEST,
+                "invalid_message": HTTPStatus.BAD_REQUEST,
+                "work_email_required": HTTPStatus.BAD_REQUEST,
+                "invalid_code": HTTPStatus.FORBIDDEN,
+                "reverify": HTTPStatus.UNAUTHORIZED,
+                "forbidden": HTTPStatus.FORBIDDEN,
+                "too_large": HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                "unavailable": HTTPStatus.BAD_GATEWAY,
+            }
+            status = status_by_code.get(exc.code, HTTPStatus.BAD_GATEWAY)
+            self._send_json(status, {"error": exc.code})
 
         def _cookies(self) -> dict[str, str]:
             jar: dict[str, str] = {}
@@ -468,11 +645,10 @@ def serve(
     )
     handler = _make_handler(state)
 
-    address = viewer_address(host, port)
     try:
-        httpd = ThreadingHTTPServer(address.bind, handler)
+        httpd = ThreadingHTTPServer((host, port), handler)
     except OSError:
-        if port == 0 or address.published:
+        if port == 0:
             raise
         logger.info("viewer port %s unavailable, falling back to an ephemeral port", port)
         httpd = ThreadingHTTPServer((host, 0), handler)
@@ -480,12 +656,12 @@ def serve(
     httpd.daemon_threads = True
     bound_port = int(httpd.server_address[1])
     state.cookie_name = f"{SESSION_COOKIE_PREFIX}_{bound_port}"
-    url = f"http://{address.operator_host}:{bound_port}"
+    url = f"http://{host}:{bound_port}"
 
     thread = threading.Thread(target=httpd.serve_forever, name="strix-viewer", daemon=True)
     thread.start()
 
-    if open_browser and not address.published:
+    if open_browser:
         _open_browser(authorized_url(url, state.session_token))
 
     return httpd, url, state.session_token
@@ -495,7 +671,7 @@ def _open_browser(url: str) -> None:
     try:
         webbrowser.open(url)
     except Exception:  # noqa: BLE001 - launching the browser is best-effort
-        logger.debug("could not open the viewer browser")
+        logger.debug("could not open browser for %s", url, exc_info=True)
 
 
 __all__ = ["authorized_url", "bundle_dir", "bundle_is_built", "serve"]

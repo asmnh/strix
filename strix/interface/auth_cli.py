@@ -21,7 +21,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
-from strix.config import codex, inference, load_settings
+from strix.config import codex, load_settings
 
 
 if TYPE_CHECKING:
@@ -38,10 +38,7 @@ _CALLBACK_TIMEOUT_S = 300
 LOGIN_PROVIDER = "chatgpt"
 _ACCEPTED_PROVIDERS = frozenset({LOGIN_PROVIDER, codex.PROVIDER})
 
-_USAGE = (
-    "Usage:\n  strix auth login chatgpt [--manual] [--inference-mode hosted]"
-    "\n  strix auth status\n  strix auth logout"
-)
+_USAGE = "Usage:\n  strix auth login chatgpt [--manual]\n  strix auth status\n  strix auth logout"
 
 
 def run_auth(argv: list[str]) -> int:
@@ -70,8 +67,7 @@ def run_auth(argv: list[str]) -> int:
 
 
 def _login(console: Console, argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="strix auth login", allow_abbrev=False)
-    inference.add_mode_flag(parser)
+    parser = argparse.ArgumentParser(prog="strix auth login", add_help=True)
     parser.add_argument(
         "provider",
         nargs="?",
@@ -93,13 +89,6 @@ def _login(console: Console, argv: list[str]) -> int:
             f"[red]Unsupported provider:[/] {args.provider}. "
             f"Only '{LOGIN_PROVIDER}' (ChatGPT subscription) is supported."
         )
-        return 2
-
-    try:
-        console.print(inference.select_mode(args.inference_mode))
-        inference.require_hosted()
-    except inference.InferenceError as exc:
-        console.print(str(exc))
         return 2
 
     verifier, challenge = codex.generate_pkce()
@@ -388,19 +377,40 @@ _CALLBACK_HTML = """<!doctype html>
     background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .14);
   }
   .msg { margin: 0 auto; max-width: 34ch; color: #b5b5b5; line-height: 1.6; font-size: .98rem; }
+  .rule { height: 1px; background: rgba(255, 255, 255, .07); margin: 26px 0 0; }
+  .tagline { margin: 22px 0 0; color: #7c7c7c; font-size: .9rem; line-height: 1.55; }
+  .tagline b { color: #ededed; font-weight: 500; }
+  .links {
+    margin-top: 18px; display: flex; gap: 8px; justify-content: center;
+    align-items: center; flex-wrap: wrap; font-size: .84rem;
+  }
+  .links a { color: #a3a3a3; text-decoration: none; transition: color .15s ease; }
+  .links a:hover { color: #fff; }
+  .links .dot { color: #3a3a3a; }
   .close { margin: 24px 0 0; color: #5a5a5a; font-size: .78rem; text-align: center; }
 </style></head>
 <body>
-  <div class="topbar">
+  <a class="topbar" href="https://strix.ai" target="_blank" rel="noopener"
+     aria-label="Strix — strix.ai">
     <!--LOGO-->
     <span>Strix</span>
-  </div>
+  </a>
   <div class="brand">Strix</div>
   <h1>You're signed in</h1>
   <main class="card">
     <div class="badge">✓</div>
     <p class="msg">Strix is connected to your ChatGPT subscription. Head back to your
       terminal — your security test runs there.</p>
+    <div class="rule"></div>
+    <p class="tagline">Autonomous AI hackers that <b>find and fix</b> your app's
+      vulnerabilities.</p>
+    <nav class="links">
+      <a href="https://strix.ai" target="_blank" rel="noopener">strix.ai</a>
+      <span class="dot">·</span>
+      <a href="https://docs.strix.ai" target="_blank" rel="noopener">docs</a>
+      <span class="dot">·</span>
+      <a href="https://discord.gg/strix-ai" target="_blank" rel="noopener">community</a>
+    </nav>
   </main>
   <p class="close">You can close this tab.</p>
 </body></html>"""

@@ -8,11 +8,11 @@ import sys
 from pathlib import Path
 from typing import cast
 
-from strix.config import apply_config_override, inference
+from strix.config import apply_config_override
 from strix.config.settings import DEFAULT_MAX_TURNS
-from strix.core import storage
-from strix.core.paths import run_dir_for, runs_label, runtime_state_dir
+from strix.core.paths import RUNS_DIR_NAME, run_dir_for, runtime_state_dir
 from strix.interface.scan_setup import attach_workspace_mount, build_targets_info
+from strix.interface.update_check import self_update
 from strix.interface.utils import (
     check_mountable_dir,
     collect_local_sources,
@@ -21,12 +21,19 @@ from strix.interface.utils import (
 )
 from strix.report.runs import list_run_summaries
 from strix.skills import SKILLS_DIR_ENV, env_skill_dirs, validate_requested_skills
-from strix.utils.input_limits import read_limited
-from strix.version import get_version
 
 
 # Severities ``--fail-on`` accepts, most severe first.
 FAIL_ON_SEVERITIES = ("critical", "high", "medium", "low", "info")
+
+
+def get_version() -> str:
+    try:
+        from importlib.metadata import version
+
+        return version("strix-agent")
+    except Exception:
+        return "unknown"
 
 
 def _positive_budget(value: str) -> float:
@@ -53,7 +60,6 @@ def _positive_int(value: str) -> int:
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        allow_abbrev=False,
         description="Strix Multi-Agent Cybersecurity Penetration Testing Tool",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
@@ -99,15 +105,30 @@ Examples:
   # Extra files placed in the sandbox workspace
   strix --target ./my-project --workspace-file ./wordlist.txt
   strix --target https://app.com --workspace-file ./openapi.yaml:specs/openapi.yaml
+
+Strix Cloud:
+  strix cloud login
+  strix cloud scans start --source . --yes --wait
+  strix cloud                      # list every cloud resource
+
+  Run a pentest in Strix Cloud     https://app.strix.ai
+  Try Strix Enterprise             https://strix.ai/demo
         """,
     )
 
-    inference.add_mode_flag(parser)
     parser.add_argument(
         "-v",
         "--version",
         action="version",
         version=f"strix {get_version()}",
+    )
+
+    parser.add_argument(
+        "--update",
+        action="store_true",
+        help="Update strix to the latest version and exit. Self-updates the "
+        "standalone binary install; for pip/pipx/uv installs, prints the "
+        "matching upgrade command instead.",
     )
 
     parser.add_argument(
@@ -118,7 +139,7 @@ Examples:
         help="Target to test: URL, repository, local directory path, domain name, IP address, "
         "an API spec file (OpenAPI/Swagger .json/.yaml or a Postman collection export), or a "
         "Postman collection by id (postman://<collection-uuid>[?env=<environment-uuid>], needs "
-        "POSTMAN_API_KEY). Local directories follow the configured mount permissions. "
+        "POSTMAN_API_KEY). Local directories are mounted into the sandbox writable. "
         "Can be specified multiple times for multi-target scans. "
         "Fresh runs require --target or --target-list.",
     )
@@ -133,8 +154,12 @@ Examples:
     parser.add_argument(
         "--instruction",
         type=str,
-        help="Describe scope and exclusions. Keep secrets out of arguments and instructions"
-        " because they can enter shell history, model requests and saved run data.",
+        help="Custom instructions for the penetration test. This can be "
+        "specific vulnerability types to focus on (e.g., 'Focus on IDOR and XSS'), "
+        "testing approaches (e.g., 'Perform thorough authentication testing'), "
+        "test credentials (e.g., 'Use the following credentials to access the app: "
+        "admin:password123'), "
+        "or areas of interest (e.g., 'Check login API endpoint for security issues').",
     )
 
     parser.add_argument(
@@ -277,8 +302,8 @@ Examples:
         type=_positive_budget,
         default=None,
         help=(
-            "Estimated LLM spend threshold in USD (> 0). Missing prices can prevent a stop. "
-            "In-flight requests can overshoot. This is not a wall-clock limit."
+            "Maximum LLM cost in USD (> 0). The scan stops cleanly when this limit is reached. "
+            "Graduated wrap-up warnings are sent to all agents as it is approached."
         ),
     )
 
@@ -302,7 +327,7 @@ Examples:
         const="",
         metavar="RUN_NAME",
         help=(
-            "Resume a prior scan by its run name in the runs directory. "
+            "Resume a prior scan by its run name (the dir under ./strix_runs/). "
             "Picks up the root + every non-terminal subagent's full LLM history "
             "and agent topology. Skips fresh run-name generation. Without a "
             "name, opens a picker of the prior runs."
@@ -352,6 +377,9 @@ Examples:
     if args.mcp_exclude:
         os.environ["STRIX_MCP_EXCLUDE"] = ",".join(args.mcp_exclude)
 
+    if args.update:
+        sys.exit(0 if self_update() else 1)
+
     if args.fail_on and not args.non_interactive and terminal_attached():
         # Without a terminal main() switches to headless anyway, so the
         # flag is only out of place when the TUI would actually open.
@@ -365,9 +393,10 @@ Examples:
     if args.instruction_file:
         instruction_path = Path(args.instruction_file)
         try:
-            args.instruction = read_limited(storage.input_file(instruction_path)).decode().strip()
-            if not args.instruction:
-                parser.error(f"Instruction file '{instruction_path}' is empty")
+            with instruction_path.open(encoding="utf-8") as f:
+                args.instruction = f.read().strip()
+                if not args.instruction:
+                    parser.error(f"Instruction file '{instruction_path}' is empty")
         except Exception as e:
             parser.error(f"Failed to read instruction file '{instruction_path}': {e}")
 
@@ -398,7 +427,7 @@ Examples:
             if args.non_interactive:
                 parser.error(resume_run_list_message("--resume needs a run name in headless mode."))
             if not list_run_summaries():
-                parser.error(f"--resume: no runs in {runs_label()} to resume")
+                parser.error(f"--resume: no runs in ./{RUNS_DIR_NAME} to resume")
             return args
         try:
             load_resume_state(args)
@@ -440,10 +469,10 @@ def resume_run_list_message(lead: str) -> str:
     """``lead`` followed by the runs that ``--resume <name>`` would accept."""
     runs = list_run_summaries()
     if not runs:
-        return f"{lead} There are no runs in {runs_label()}."
+        return f"{lead} There are no runs in ./{RUNS_DIR_NAME}."
     name_width = max(len(run.run_name) for run in runs)
     status_width = max(len(run.status) for run in runs)
-    lines = [f"{lead} Runs in {runs_label()}:"]
+    lines = [f"{lead} Runs in ./{RUNS_DIR_NAME}:"]
     lines.extend(
         f"  {run.run_name:<{name_width}}  {run.status:<{status_width}}  "
         f"{run.started_at[:19]:<19}  {run.target}".rstrip()
@@ -470,10 +499,7 @@ def load_resume_state(args: argparse.Namespace) -> None:
     """
     from strix.report.writer import read_run_record
 
-    try:
-        run_dir = run_dir_for(args.resume)
-    except (ValueError, OSError, RuntimeError) as exc:
-        raise ResumeError(f"--resume {args.resume}: {exc}") from exc
+    run_dir = run_dir_for(args.resume)
     state_path = run_dir / "run.json"
     if not state_path.exists():
         raise ResumeError(
@@ -484,15 +510,6 @@ def load_resume_state(args: argparse.Namespace) -> None:
         state = read_run_record(run_dir)
     except (RuntimeError, TypeError) as exc:
         raise ResumeError(f"--resume {args.resume}: run.json unreadable: {exc}") from exc
-
-    staged_sources = []
-    if storage.dedicated():
-        try:
-            staged_sources = storage.check_resume(
-                state, args.resume, restore_files=not bool(getattr(args, "workspace_files", None))
-            )
-        except (AttributeError, KeyError, TypeError, ValueError, OSError, RuntimeError) as exc:
-            raise ResumeError(f"--resume {args.resume}: invalid storage grant: {exc}") from exc
 
     args.targets_info = state.get("targets_info") or []
     # A target-less run has no targets_info at all. It is driven by its
@@ -532,14 +549,15 @@ def load_resume_state(args: argparse.Namespace) -> None:
     if not getattr(args, "user_instruction", None):
         args.user_instruction = state.get("user_instruction") or None
     args.local_sources = collect_local_sources(args.targets_info)
-    args.local_sources.extend(staged_sources)
-    # The dedicated controller has already checked the current workspace grant.
+    # Remount the workspace the run was started with. The user already confirmed
+    # this directory, so the target mount guard does not apply to it; it only has
+    # to still be there.
     args.workspace_mount = workspace_mount
 
     # Replace the workspace files the run started with, unless this resume names
     # its own. The persisted record is revalidated like a fresh flag, so an
-    # edited run.json cannot widen what a resume places. Only native mode
-    # silently drops deleted files.
+    # edited run.json cannot widen what a resume places. A file deleted between
+    # runs is dropped rather than fatal: it is context for the agent, not scope.
     if not getattr(args, "workspace_files", None):
         restored = [
             f"{source_path}:{workspace_path}"

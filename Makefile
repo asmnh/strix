@@ -26,47 +26,43 @@ help:
 	@echo "  tui-test      - Test the Bubble Tea TUI"
 	@echo "  tui-lint      - Vet and format-check the Bubble Tea TUI"
 
-# uv lets a package-specific binary exclusion override --no-build for that
-# package alone. The editable project needs Hatchling. Dependencies use wheels.
-UV_SYNC_FLAGS := --locked --offline --no-python-downloads --no-build --no-binary-package strix-agent
-
 install:
-	uv sync $(UV_SYNC_FLAGS) --no-dev
+	uv sync --no-dev
 
 dev-install:
-	uv sync $(UV_SYNC_FLAGS)
+	uv sync
 
 setup-dev: dev-install
-	uv run --locked --offline --no-sync pre-commit install
+	uv run pre-commit install
 	@echo "✅ Development environment setup complete!"
 	@echo "Run 'make check-all' to verify everything works correctly."
 
 format:
 	@echo "🎨 Formatting code with ruff..."
-	uv run --locked --offline --no-sync ruff format .
+	uv run ruff format .
 	@echo "✅ Code formatting complete!"
 
 lint:
 	@echo "🔍 Linting code with ruff..."
-	uv run --locked --offline --no-sync ruff check . --fix
+	uv run ruff check . --fix
 	@echo "✅ Linting complete!"
 
 format-check:
-	uv run --locked --offline --no-sync ruff format --check .
+	uv run ruff format --check .
 
 lint-check:
-	uv run --locked --offline --no-sync ruff check .
+	uv run ruff check .
 
 type-check:
 	@echo "🔍 Type checking with mypy..."
-	uv run --locked --offline --no-sync mypy strix/
+	uv run mypy strix/
 	@echo "🔍 Type checking with pyright..."
-	uv run --locked --offline --no-sync pyright strix/
+	uv run pyright strix/
 	@echo "✅ Type checking complete!"
 
 security:
 	@echo "🔒 Running security checks with bandit..."
-	uv run --locked --offline --no-sync bandit -r strix/ -c pyproject.toml
+	uv run bandit -r strix/ -c pyproject.toml
 	@echo "✅ Security checks complete!"
 
 check-all: format-check lint-check type-check security
@@ -74,7 +70,7 @@ check-all: format-check lint-check type-check security
 
 pre-commit:
 	@echo "🔧 Running pre-commit hooks..."
-	uv run --locked --offline --no-sync pre-commit run --all-files
+	uv run pre-commit run --all-files
 	@echo "✅ Pre-commit hooks complete!"
 
 clean:
@@ -87,21 +83,21 @@ clean:
 
 viewer:
 	@echo "🖥️  Building the local-viewer SPA..."
-	cd strix/interface/viewer/frontend && npm ci --offline --ignore-scripts && node node_modules/vite/bin/vite.js build
+	cd strix/interface/viewer/frontend && npm ci && npm run build
 	@echo "✅ Viewer built to strix/interface/viewer/static/ (commit the changes)."
 
 wheel:
-	uv build --wheel --offline --no-build-isolation --no-python-downloads
+	uv build --wheel
 
 dev: format lint type-check
 	@echo "✅ Development cycle complete!"
 
 tui-build:
 	mkdir -p build/sidecar
-	cd strix/interface/tui && GOENV=off GOWORK=off GOTOOLCHAIN=local GOPROXY=off GONOPROXY=none GOFLAGS= CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o ../../../$(TUI_BINARY) ./cmd/strix-tui
+	cd strix/interface/tui && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../../../$(TUI_BINARY) ./cmd/strix-tui
 
 tui-test:
-	cd strix/interface/tui && GOENV=off GOWORK=off GOTOOLCHAIN=local GOPROXY=off GONOPROXY=none GOFLAGS= go test -mod=readonly -race ./...
+	cd strix/interface/tui && go test -race ./...
 
 tui-lint:
-	cd strix/interface/tui && test -z "$$(gofmt -l .)" && GOENV=off GOWORK=off GOTOOLCHAIN=local GOPROXY=off GONOPROXY=none GOFLAGS= go vet -mod=readonly ./...
+	cd strix/interface/tui && test -z "$$(gofmt -l .)" && go vet ./...

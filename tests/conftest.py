@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from strix.config import inference
 from strix.interface.tui import approval_history
 
 
@@ -45,6 +44,18 @@ def _plain_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _isolate_wallet_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep a developer's real mppx wallet out of the top-up tests.
+
+    ``strix cloud billing topup`` chooses the Stripe Link flow or the
+    preconfigured mppx wallet from these variables, so leaving them set would
+    silently switch which branch a test runs.
+    """
+    for name in ("MPPX_ACCOUNT", "MPPX_STRIPE_SECRET_KEY", "MPPX_STRIPE_PAYMENT_METHOD"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _isolate_approval_history(
     monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
@@ -52,9 +63,3 @@ def _isolate_approval_history(
     monkeypatch.setattr(
         approval_history, "HISTORY_DIR", tmp_path_factory.mktemp("approval-history")
     )
-
-
-@pytest.fixture
-def hosted_inference(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Opt in only for tests exercising hosted adapters with dummy credentials."""
-    monkeypatch.setattr(inference, "_mode", "hosted")

@@ -2,8 +2,9 @@
 NET_ADMIN/NET_RAW capabilities + host-gateway.
 
 The SDK's ``DockerSandboxClient._create_container`` does not expose a hook for
-extending ``create_kwargs`` before ``containers.create`` is called. We require a local
-image ID before container creation. Other changes include
+extending ``create_kwargs`` before ``containers.create`` is called. We subclass
+and reimplement the method body verbatim from the SDK source, with three
+deltas:
 
 1. Drop the SDK's ``entrypoint=["tail"]`` override; supply ``["tail", "-f",
    "/dev/null"]`` as ``command`` instead. This lets our image's
@@ -15,7 +16,7 @@ image ID before container creation. Other changes include
 3. Add ``host.docker.internal`` → host-gateway to ``extra_hosts`` so the
    agent can reach host-served apps.
 
-Reviewed against ``openai-agents==0.19.0``. Bumping the SDK requires
+Pinned to ``openai-agents==0.14.6``. Bumping the SDK requires
 re-merging the parent body. Track upstream for an injection hook.
 """
 
@@ -24,7 +25,6 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
-import re
 import uuid
 from typing import Any, cast
 
@@ -44,11 +44,8 @@ from docker import errors as docker_errors  # type: ignore[import-untyped, unuse
 from docker.models.containers import Container  # type: ignore[import-untyped, unused-ignore]
 from docker.types import LogConfig  # type: ignore[import-untyped, unused-ignore]
 from docker.types import Mount as DockerSDKMount  # type: ignore[import-untyped, unused-ignore]
+from docker.utils import parse_repository_tag  # type: ignore[import-untyped, unused-ignore]
 from requests.exceptions import RequestException
-
-from strix.core.network import sandbox_network
-from strix.runtime.limits import docker_limits
-from strix.runtime.local_image import local_image_id, verify_sandbox_ca
 
 
 logger = logging.getLogger(__name__)
@@ -58,7 +55,8 @@ _SANDBOX_NETWORK_ENV = "STRIX_DOCKER_SANDBOX_NETWORK"
 
 
 def _sandbox_network() -> str | None:
-    return sandbox_network(os.environ.get(_SANDBOX_NETWORK_ENV, ""))
+    value = os.environ.get(_SANDBOX_NETWORK_ENV, "").strip()
+    return value or None
 
 
 def _apply_sandbox_network(create_kwargs: dict[str, Any]) -> None:
@@ -95,15 +93,28 @@ def _apply_sandbox_devices(create_kwargs: dict[str, Any]) -> None:
     create_kwargs["devices"] = existing
 
 
-def _verify_or_discard(container: Any, image: str) -> None:
-    try:
-        verify_sandbox_ca(container, image)
-    except Exception:
-        try:
-            container.remove(v=True)
-        except Exception:
-            logger.exception("Could not remove rejected sandbox %s", container.id)
-        raise
+def _apply_resource_limits(create_kwargs: dict[str, Any]) -> None:
+    """Apply optional cgroup resource caps from the environment. Unset/blank
+    values leave docker's default (unbounded), so this is opt-in per host."""
+    mem_limit = os.environ.get("STRIX_SANDBOX_MEM_LIMIT", "").strip()
+    if mem_limit:
+        create_kwargs["mem_limit"] = mem_limit
+
+    shm_size = os.environ.get("STRIX_SANDBOX_SHM_SIZE", "").strip()
+    if shm_size:
+        create_kwargs["shm_size"] = shm_size
+
+    cpus = os.environ.get("STRIX_SANDBOX_CPUS", "").strip()
+    if cpus:
+        with contextlib.suppress(ValueError, OverflowError):
+            nano_cpus = int(float(cpus) * 1_000_000_000)
+            if 0 < nano_cpus <= 2**63 - 1:
+                create_kwargs["nano_cpus"] = nano_cpus
+
+    pids_limit = os.environ.get("STRIX_SANDBOX_PIDS_LIMIT", "").strip()
+    if pids_limit:
+        with contextlib.suppress(ValueError):
+            create_kwargs["pids_limit"] = int(pids_limit)
 
 
 def _apply_log_limits(create_kwargs: dict[str, Any]) -> None:
@@ -116,14 +127,10 @@ def _apply_log_limits(create_kwargs: dict[str, Any]) -> None:
     executes arbitrary commands. ``max-file`` rotation means the on-disk cap is
     ``max-size * max-file``. Set ``STRIX_SANDBOX_LOG_MAX_SIZE`` to ``0``/``off``
     to opt back out to docker's default."""
-    max_size = os.environ.get("STRIX_SANDBOX_LOG_MAX_SIZE", "50m").strip() or "50m"
+    max_size = os.environ.get("STRIX_SANDBOX_LOG_MAX_SIZE", "50m").strip()
     if max_size.lower() in ("0", "off", "none", "unlimited"):
         return
     max_file = os.environ.get("STRIX_SANDBOX_LOG_MAX_FILE", "3").strip() or "3"
-    if not re.fullmatch("[1-9][0-9]{0,17}[kKmMgG]?", max_size):
-        raise ValueError("STRIX_SANDBOX_LOG_MAX_SIZE must be a positive Docker log size or off")
-    if not re.fullmatch("[1-9][0-9]{0,8}", max_file):
-        raise ValueError("STRIX_SANDBOX_LOG_MAX_FILE must be a positive integer")
     create_kwargs["log_config"] = LogConfig(
         type=LogConfig.types.JSON,
         config={"max-size": max_size, "max-file": max_file},
@@ -194,9 +201,13 @@ class StrixDockerSandboxClient(DockerSandboxClient):
         exposed_ports: tuple[int, ...] = (),
         session_id: uuid.UUID | None = None,
     ) -> Container:
-        # Always check again at creation, including the SDK resume path.
-        # Passing the local ID avoids a mutable tag lookup during creation.
-        image = local_image_id(self.docker_client, image)
+        # ----- BEGIN VERBATIM COPY of DockerSandboxClient._create_container -----
+        # SDK ref: src/agents/sandbox/sandboxes/docker.py:1434-1477 (v0.14.6).
+        if not self.image_exists(image):
+            repo, tag = parse_repository_tag(image)
+            self.docker_client.images.pull(repo, tag=tag or None, all_tags=False)
+
+        assert self.image_exists(image)
         environment: dict[str, str] | None = None
         if manifest:
             environment = await manifest.environment.resolve()
@@ -234,6 +245,7 @@ class StrixDockerSandboxClient(DockerSandboxClient):
             create_kwargs["ports"] = {
                 _docker_port_key(port): ("127.0.0.1", None) for port in exposed_ports
             }
+        # ----- END VERBATIM COPY -----
 
         # Strix injections — append, don't overwrite, so FUSE/SYS_ADMIN survives.
         cap_add = create_kwargs.setdefault("cap_add", [])
@@ -249,7 +261,7 @@ class StrixDockerSandboxClient(DockerSandboxClient):
 
         _apply_sandbox_network(create_kwargs)
         _apply_sandbox_devices(create_kwargs)
-        create_kwargs.update(docker_limits())
+        _apply_resource_limits(create_kwargs)
         _apply_log_limits(create_kwargs)
         _apply_run_labels(create_kwargs)
 
@@ -275,7 +287,6 @@ class StrixDockerSandboxClient(DockerSandboxClient):
             list(exposed_ports),
         )
         container = self.docker_client.containers.create(**create_kwargs)
-        _verify_or_discard(container, image)
         logger.info(
             "Sandbox container created: id=%s image=%s",
             container.short_id if hasattr(container, "short_id") else "?",

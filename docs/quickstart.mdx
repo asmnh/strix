@@ -1,49 +1,86 @@
 ---
-title: "Quickstart"
-description: "Verify the dedicated Docker boundary after a local controller build"
+title: "Quick Start"
+description: "Install Strix and run your first security scan"
 ---
 
-{/* Extracted from the Quickstart section of docs/README.md. Keep the shared steps identical. */}
+## Prerequisites
 
-From a clean checkout on macOS, use a local OrbStack builder with Docker Buildx and Compose v2. The build downloads pinned bases and dependencies. The check starts a **privileged**, disconnected Docker daemon and a non-root identity check, then removes both in step 4. No model, sandbox image, target or key is needed. Use a clean shell and a disposable project name.
+- Docker (running)
+- An LLM API key from any [supported provider](/llm-providers/overview) (OpenAI, Anthropic, Google, etc.)
 
-1. Build the controller from the repository root. Bake supplies the controller base automatically. The default build also produces the network image and a wheel. Use a different `BUILD_TAG` to keep a previous candidate.
+## Installation
 
-```sh
-export BUILD_TAG=candidate
-docker --context orbstack buildx bake -f supply_chain/docker-bake.hcl
+<Tabs>
+  <Tab title="curl">
+    ```bash
+    curl -sSL https://strix.ai/install | bash
+    ```
+  </Tab>
+  <Tab title="pipx">
+    ```bash
+    pipx install strix-agent
+    ```
+  </Tab>
+</Tabs>
+
+## Configuration
+
+Set your LLM provider. We recommend GLM-5.3 through [Vercel AI Gateway](/llm-providers/vercel-ai-gateway) or [OpenRouter](/llm-providers/openrouter):
+
+<CodeGroup>
+```bash Vercel AI Gateway
+export STRIX_LLM="vercel_ai_gateway/zai/glm-5.3"
+export LLM_API_KEY="your-api-key"
 ```
 
-The controller is now packaged. To see the local commands without starting DinD, use `docker --context orbstack run --rm --pull never --network none "strix-controller:$BUILD_TAG" --help`. Replace `--help` with `--version` or `review-ca --help` to inspect those commands. Use `view --help` for the saved-report interface. Steps 2–4 are only for verifying a disposable Docker boundary.
+```bash OpenRouter
+export STRIX_LLM="openrouter/z-ai/glm-5.3"
+export LLM_API_KEY="your-api-key"
+```
+</CodeGroup>
 
-2. For the disconnected check, make the matching DinD image available to Compose. Verify the image IDs and rendered manifest. Stop if the project name is in use or the base profile has a host bind, published port or external network.
+<Tip>
+For best results, use `zai/glm-5.3`, `deepseek/deepseek-v4.1-flash-1017`, `anthropic/claude-opus-5-5` (needs [CVP](https://support.claude.com/en/articles/14604842-cyber-verification-program) access), or `openai/gpt-6.1-sol` (needs [Daybreak](https://openai.com/daybreak/) access).
+</Tip>
 
-```sh
-export STRIX_DIND_IMAGE=docker:29.4.0-dind@sha256:a6dd5322747a95cd8e3207bd8d415a8fd20ec34e9c00f06dc019cbd912013489
-export STRIX_CONTROLLER_IMAGE="strix-controller:$BUILD_TAG"
-docker --context orbstack pull "$STRIX_DIND_IMAGE"
-docker --context orbstack image inspect --format '{{.Id}}' \
-  "${STRIX_DIND_IMAGE:?select the reviewed local daemon}" \
-  "${STRIX_CONTROLLER_IMAGE:?select the reviewed local controller}"
-project="strix-check-$(date -u +%Y%m%d%H%M%S)"
-manifest="$PWD/containers/boundary/compose.yaml"
-docker --context orbstack compose --env-file /dev/null -p "$project" -f "$manifest" config
+## Run Your First Scan
+
+```bash
+strix --target ./your-app
 ```
 
-3. In the same shell, check the boundary with pulls and builds disabled.
+<Note>
+First run pulls the Docker sandbox image automatically. Results are saved to `strix_runs/<run-name>`.
+</Note>
 
-```sh
-docker --context orbstack compose --env-file /dev/null -p "$project" -f "$manifest" \
-  up --no-build --pull never --exit-code-from controller controller
+## Target Types
+
+Strix accepts multiple target types:
+
+```bash
+# Local codebase
+strix --target ./app-directory
+
+# GitHub repository
+strix --target https://github.com/org/repo
+
+# Live web application
+strix --target https://your-app.com
+
+# Multiple targets (white-box testing)
+strix -t https://github.com/org/repo -t https://your-app.com
+
+# Targets from a file, one target per non-empty, non-comment line
+strix --target-list ./targets.txt
 ```
 
-Expect exit zero and `Project label, controller privileges and socket permissions match.` A failure means stop and inspect the socket, group 2375, daemon health and project label. Never substitute the workstation socket. The controller exits by design. This check does not start Strix or establish model connectivity.
+## Next Steps
 
-4. Inspect both containers. The privileged daemon can still be running even after a successful check. Only for this **new disposable base project**, remove the two scratch volumes with the containers. Omit `--volumes` for anything whose state you need.
-
-```sh
-docker --context orbstack compose --env-file /dev/null -p "$project" -f "$manifest" ps -a
-docker --context orbstack compose --env-file /dev/null -p "$project" -f "$manifest" down --volumes
-```
-
-Read the [operator manual](https://github.com/asmnh/strix/blob/main/docs/README.md) for image requirements and retention. Review [private inference](/llm-providers/local) and [configuration](/advanced/configuration) separately.
+<CardGroup cols={2}>
+  <Card title="CLI Options" icon="terminal" href="/usage/cli">
+    Explore all command-line options.
+  </Card>
+  <Card title="Scan Modes" icon="gauge" href="/usage/scan-modes">
+    Choose the right scan depth.
+  </Card>
+</CardGroup>

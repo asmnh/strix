@@ -8,9 +8,13 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
-from strix.config import IntegrationSettings, codex, inference, load_settings
-from strix.interface.utils import check_docker_connection
-from strix.runtime.local_image import local_image_id
+from strix.config import IntegrationSettings, codex, load_settings
+from strix.interface.utils import (
+    check_docker_connection,
+    image_exists,
+    process_pull_line,
+)
+from strix.telemetry import report_error
 
 
 logger = logging.getLogger(__name__)
@@ -39,9 +43,9 @@ def validate_environment() -> None:
         if not codex.is_authenticated():
             console.print(
                 f"[red]STRIX_LLM={settings.llm.model} uses your ChatGPT subscription, "
-                "but you're not signed in.[/] Provider login requires hosted permission. "
-                "See [cyan]strix auth --help[/]."
+                "but you're not signed in.[/] Run [cyan]strix auth login chatgpt[/] first."
             )
+            report_error("subscription_not_signed_in")
             sys.exit(1)
         logger.info("Environment OK (ChatGPT subscription)")
         return
@@ -53,10 +57,7 @@ def validate_environment() -> None:
         missing_optional_vars.append("LLM_API_KEY")
 
     if not settings.llm.api_base:
-        if inference.private():
-            missing_required_vars.append("LLM_API_BASE")
-        else:
-            missing_optional_vars.append("LLM_API_BASE")
+        missing_optional_vars.append("LLM_API_BASE")
 
     missing_optional_vars.extend(_missing_web_search_vars(settings.integrations))
 
@@ -69,18 +70,78 @@ def validate_environment() -> None:
             error_text.append(f"• {var}", style="bold yellow")
             error_text.append(" is not set\n", style="white")
 
-        if inference.private():
-            error_text.append(
-                "\nPrivate inference requires STRIX_LLM and an explicit private LLM_API_BASE. "
-                "Check your local settings. A stored key cannot enable hosted inference.\n",
-                style="white",
-            )
-        else:
-            error_text.append(
-                "\nHosted inference is permitted for this invocation. "
-                "Check the selected model, destination and saved credentials.\n",
-                style="white",
-            )
+        if missing_optional_vars:
+            error_text.append("\nOptional environment variables:\n", style="dim white")
+            for var in missing_optional_vars:
+                error_text.append(f"• {var}", style="dim yellow")
+                error_text.append(" is not set\n", style="dim white")
+
+        error_text.append("\nRequired environment variables:\n", style="white")
+        for var in missing_required_vars:
+            if var == "STRIX_LLM":
+                error_text.append("• ", style="white")
+                error_text.append("STRIX_LLM", style="bold cyan")
+                error_text.append(
+                    " - Model name to use (e.g., 'openrouter/z-ai/glm-5.3' or "
+                    "'anthropic/claude-opus-4-7')\n",
+                    style="white",
+                )
+
+        if missing_optional_vars:
+            error_text.append("\nOptional environment variables:\n", style="white")
+            for var in missing_optional_vars:
+                if var == "LLM_API_BASE":
+                    error_text.append("• ", style="white")
+                    error_text.append("LLM_API_BASE", style="bold cyan")
+                    error_text.append(
+                        " - Custom API base URL if using local models (e.g., Ollama, LMStudio)\n",
+                        style="white",
+                    )
+                elif var == "PERPLEXITY_API_KEY":
+                    error_text.append("• ", style="white")
+                    error_text.append("PERPLEXITY_API_KEY", style="bold cyan")
+                    error_text.append(
+                        " - API key for Perplexity AI web search (alternative to Exa)\n",
+                        style="white",
+                    )
+                elif var == "EXA_API_KEY":
+                    error_text.append("• ", style="white")
+                    error_text.append("EXA_API_KEY", style="bold cyan")
+                    error_text.append(
+                        " - API key for Exa web search (enables real-time research)\n",
+                        style="white",
+                    )
+                elif var == "STRIX_REASONING_EFFORT":
+                    error_text.append("• ", style="white")
+                    error_text.append("STRIX_REASONING_EFFORT", style="bold cyan")
+                    error_text.append(
+                        " - Reasoning effort level: none, minimal, low, medium, high, xhigh, "
+                        "max (default: high)\n",
+                        style="white",
+                    )
+
+        error_text.append("\nExample setup:\n", style="white")
+        error_text.append("export STRIX_LLM='openrouter/z-ai/glm-5.3'\n", style="dim white")
+
+        if missing_optional_vars:
+            for var in missing_optional_vars:
+                if var == "LLM_API_BASE":
+                    error_text.append(
+                        "export LLM_API_BASE='http://localhost:11434'  "
+                        "# needed for local models only\n",
+                        style="dim white",
+                    )
+                elif var == "PERPLEXITY_API_KEY":
+                    error_text.append(
+                        "export PERPLEXITY_API_KEY='your-perplexity-key-here'\n", style="dim white"
+                    )
+                elif var == "EXA_API_KEY":
+                    error_text.append("export EXA_API_KEY='your-exa-key-here'\n", style="dim white")
+                elif var == "STRIX_REASONING_EFFORT":
+                    error_text.append(
+                        "export STRIX_REASONING_EFFORT='high'\n",
+                        style="dim white",
+                    )
 
         panel = Panel(
             error_text,
@@ -94,6 +155,7 @@ def validate_environment() -> None:
         console.print("\n")
         console.print(panel)
         console.print()
+        report_error("missing_required_config")
         sys.exit(1)
     logger.info(
         "Environment OK (optional missing: %s)",
@@ -121,20 +183,59 @@ def check_docker_installed() -> None:
             padding=(1, 2),
         )
         console.print("\n", panel, "\n")
+        report_error("docker_not_installed")
         sys.exit(1)
     logger.debug("Docker CLI present")
 
 
-def require_local_image() -> None:
+def pull_docker_image() -> None:
     from docker.errors import DockerException
 
+    console = Console()
     client = check_docker_connection()
-    try:
-        identifier = local_image_id(client, load_settings().runtime.image)
-    except (ValueError, DockerException) as exc:
-        panel = Panel(Text(str(exc)), title="SANDBOX IMAGE UNAVAILABLE", border_style="red")
-        Console().print(panel)
-        raise SystemExit(1) from exc
-    finally:
-        client.close()
-    logger.debug("Local Docker image %s available", identifier)
+
+    image = load_settings().runtime.image
+
+    if image_exists(client, image):
+        logger.debug("Docker image already present locally: %s", image)
+        return
+
+    logger.info("Pulling docker image: %s", image)
+    console.print()
+    console.print(f"[dim]Pulling image[/] {image}")
+    console.print("[dim yellow]This only happens on first run and may take a few minutes...[/]")
+    console.print()
+
+    with console.status("[bold cyan]Downloading image layers...", spinner="dots") as status:
+        try:
+            layers_info: dict[str, str] = {}
+            last_update = ""
+
+            for line in client.api.pull(image, stream=True, decode=True):
+                last_update = process_pull_line(line, layers_info, status, last_update)
+
+        except DockerException as e:
+            logger.debug("Failed to pull docker image %s", image, exc_info=True)
+            console.print()
+            error_text = Text()
+            error_text.append("FAILED TO PULL IMAGE", style="bold red")
+            error_text.append("\n\n", style="white")
+            error_text.append(f"Could not download: {image}\n", style="white")
+            error_text.append(str(e), style="dim red")
+
+            panel = Panel(
+                error_text,
+                title="[bold white]STRIX",
+                title_align="left",
+                border_style="red",
+                padding=(1, 2),
+            )
+            console.print(panel, "\n")
+            report_error("image_pull_failed", e)
+            sys.exit(1)
+
+    logger.info("Docker image %s ready", image)
+    success_text = Text()
+    success_text.append("Docker image ready", style="#22c55e")
+    console.print(success_text)
+    console.print()

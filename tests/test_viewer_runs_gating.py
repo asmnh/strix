@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from strix.interface.viewer.server import build_runs_payload, resolve_run_dir, viewer_run_dirs
+from strix.interface.viewer.server import build_runs_payload, resolve_run_dir
 
 
 if TYPE_CHECKING:
@@ -30,12 +30,24 @@ def _make_run(base: Path, name: str, *, severity: str = "high") -> Path:
     return run_dir
 
 
-def test_runs_payload_lists_local_history(tmp_path: Path) -> None:
+def test_runs_payload_locked_when_unverified(tmp_path: Path) -> None:
+    base = tmp_path / "strix_runs"
+    _make_run(tmp_path, "alpha")
+    _make_run(tmp_path, "beta")
+
+    payload = build_runs_payload(base, verified=False)
+    assert payload["locked"] is True
+    assert payload["count"] == 2
+    assert payload["runs"] == []
+
+
+def test_runs_payload_lists_when_verified(tmp_path: Path) -> None:
     base = tmp_path / "strix_runs"
     _make_run(tmp_path, "alpha", severity="critical")
     _make_run(tmp_path, "beta", severity="info")
 
-    payload = build_runs_payload(base)
+    payload = build_runs_payload(base, verified=True)
+    assert payload["locked"] is False
     assert payload["count"] == 2
     assert len(payload["runs"]) == 2
     entry = next(r for r in payload["runs"] if r["name"] == "alpha")
@@ -47,8 +59,8 @@ def test_runs_payload_lists_local_history(tmp_path: Path) -> None:
 
 
 def test_runs_payload_empty_base(tmp_path: Path) -> None:
-    payload = build_runs_payload(tmp_path / "strix_runs")
-    assert payload == {"count": 0, "runs": []}
+    payload = build_runs_payload(tmp_path / "strix_runs", verified=True)
+    assert payload == {"locked": False, "count": 0, "runs": []}
 
 
 def test_resolve_run_dir_defaults_when_absent(tmp_path: Path) -> None:
@@ -75,19 +87,3 @@ def test_resolve_run_dir_rejects_unknown_and_traversal(tmp_path: Path) -> None:
     assert resolve_run_dir(base, "nope", default) is None
     assert resolve_run_dir(base, "../secret", default) is None
     assert resolve_run_dir(base, "../../etc", default) is None
-
-
-def test_history_ignores_linked_runs_and_artifacts(tmp_path: Path) -> None:
-    current = _make_run(tmp_path, "current")
-    base = current.parent
-    other = _make_run(tmp_path / "separate", "other")
-    (base / "linked").symlink_to(other, target_is_directory=True)
-    incomplete = base / "incomplete"
-    incomplete.mkdir()
-    (incomplete / "run.json").symlink_to(other / "run.json")
-    report = _make_run(tmp_path, "report")
-    (report / "penetration_test_report.md").symlink_to(other / "run.json")
-    assert viewer_run_dirs(base) == [current]
-    assert [entry["name"] for entry in build_runs_payload(base)["runs"]] == ["current"]
-    for name in ("linked", "incomplete", "report", str(current), "./current", ".."):
-        assert resolve_run_dir(base, name, current) is None

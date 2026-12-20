@@ -21,15 +21,13 @@ from typing import cast
 
 from pydantic import ValidationError
 
-from strix.core import storage
 from strix.tools.mcp.config import McpConnectionConfig
-from strix.utils.input_limits import read_limited
 
 
 logger = logging.getLogger(__name__)
 
 
-_DEFAULT_PATH: Path = storage.settings_dir() / "mcp-servers.json"
+_DEFAULT_PATH: Path = Path.home() / ".strix" / "mcp-servers.json"
 _PATH_ENV_VAR = "STRIX_MCP_CONFIG"
 # Per-run selection, set by the --mcp-server / --mcp-exclude CLI flags. Each is a
 # comma-separated list of connection names.
@@ -115,9 +113,9 @@ def load_user_mcp_configs(path: Path | None = None) -> list[McpConnectionConfig]
         return []
 
     try:
-        raw = json.loads(read_limited(source))
-    except (OSError, ValueError, RecursionError):
-        logger.warning("Could not read MCP config at %s; ignoring it", source)
+        raw = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        logger.exception("Could not read MCP config at %s; ignoring it", source)
         return []
 
     if not isinstance(raw, list):
@@ -129,7 +127,7 @@ def load_user_mcp_configs(path: Path | None = None) -> list[McpConnectionConfig]
     for index, entry in enumerate(entries):
         try:
             configs.append(McpConnectionConfig.model_validate(entry))
-        except ValidationError:
-            logger.warning("Skipping invalid MCP server entry #%d in %s", index, source)
+        except ValidationError as exc:
+            logger.warning("Skipping invalid MCP server entry #%d in %s: %s", index, source, exc)
 
     return _apply_run_selection(_dedupe_by_name(configs))

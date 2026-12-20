@@ -14,24 +14,26 @@ import base64
 import contextlib
 import hashlib
 import json
-import os
+import logging
 import secrets
 import threading
 import time
 import urllib.parse
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import requests
 
-from strix.config.inference import require_hosted
-from strix.core import storage
-from strix.utils.secret_files import read_secret_object, write_secret_text
+from strix.utils.secret_files import write_secret_text
 
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from openai import AsyncOpenAI
+
+
+logger = logging.getLogger(__name__)
 
 
 PROVIDER = "codex"
@@ -55,11 +57,15 @@ _EXPIRY_SKEW_S = 300
 _refresh_lock = threading.Lock()
 
 # Kept separate from cli-config.json so OAuth tokens never land in the env-var config.
-AUTH_PATH = storage.settings_dir() / "subscription-auth.json"
+AUTH_PATH = Path.home() / ".strix" / "subscription-auth.json"
 
 
 def _read_store() -> dict[str, Any]:
-    return read_secret_object(AUTH_PATH)
+    try:
+        data = json.loads(AUTH_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _write_store(data: dict[str, Any]) -> None:
@@ -105,15 +111,20 @@ def _refresh_guard() -> Iterator[None]:
         try:
             import fcntl
 
-        except ImportError:
+            lock_path = AUTH_PATH.with_suffix(".lock")
+            lock_path.parent.mkdir(parents=True, exist_ok=True)
+            handle = lock_path.open("w")
+        except (ImportError, OSError):
             yield
             return
-        lock_path = AUTH_PATH.with_suffix(".lock")
-        lock_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
-        with os.fdopen(fd, "r+") as handle:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            with contextlib.suppress(OSError):
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
             yield
+        finally:
+            with contextlib.suppress(OSError):
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            handle.close()
 
 
 class CodexAuthError(Exception):
@@ -205,21 +216,22 @@ def _first(query: dict[str, list[str]], key: str) -> str | None:
 
 
 def _post_form(payload: dict[str, str]) -> dict[str, Any]:
-    require_hosted()
+    detail = ""
     try:
         with requests.post(
             TOKEN_URL,
             data=payload,
             headers={"Accept": "application/json"},
             timeout=_TOKEN_TIMEOUT,
-            allow_redirects=False,
         ) as response:
             status_code = response.status_code
             body = response.content
+            if status_code >= 400:
+                detail = response.text[:300]
     except requests.RequestException as exc:
-        raise CodexAuthError("unavailable", type(exc).__name__) from None
+        raise CodexAuthError("unavailable", str(exc)) from exc
     if status_code >= 400:
-        raise CodexAuthError("token_http_error", f"HTTP {status_code}")
+        raise CodexAuthError("token_http_error", f"HTTP {status_code}: {detail}")
     data = json.loads(body or b"{}")
     if not isinstance(data, dict):
         raise CodexAuthError("bad_response", "token endpoint returned non-object")
@@ -313,7 +325,6 @@ def _near_expiry(record: dict[str, Any]) -> bool:
 def get_valid_token() -> tuple[str, str]:
     """Return ``(access_token, account_id)``, refreshing under the cross-process
     guard if near expiry."""
-    require_hosted()
     record = read_record()
     if record is None:
         raise CodexAuthError("not_authenticated", "not signed in; run: strix auth login")

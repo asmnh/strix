@@ -21,6 +21,7 @@ from strix.interface.scan_setup import (
     build_targets_info,
     preflight_model_connection,
     prepare_run,
+    telemetry_start,
 )
 from strix.interface.tui.approval_history import record_approval_history
 from strix.interface.tui.backend import TuiBackendServer, TuiController
@@ -37,6 +38,7 @@ from strix.interface.tui.sidecar import (
 )
 from strix.interface.utils import read_workspace_files
 from strix.report.state import ReportState, set_global_report_state
+from strix.telemetry import report_error, set_scan_phase
 from strix.utils.resource_paths import get_strix_resource_path
 
 
@@ -47,7 +49,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# A cold go run can take time to compile cached modules before the
+# A cold go run can download a toolchain and modules, then compile, before the
 # child connects and answers the handshake.
 _GO_RUN_HANDSHAKE_TIMEOUT = 300.0
 
@@ -169,11 +171,13 @@ class GoTuiRuntime:
             await self._preflight_model()
         except Exception as exc:
             logger.exception("Go TUI setup model preflight failed")
+            report_error("model_connection_failed", exc)
             raise RuntimeError(f"Model connection failed: {exc}") from exc
 
     async def _preflight_model(self) -> None:
         model = (load_settings().llm.model or "").strip()
         self.controller.add_message("Verifying model connection...")
+        set_scan_phase("preflight")
         await preflight_model_connection(model)
         self.model_verified = True
 
@@ -212,7 +216,12 @@ class GoTuiRuntime:
             candidate.target = list(self.controller.targets)
             candidate.target_list = []
             build_targets_info(candidate)
-        prepare_run(candidate)
+        try:
+            prepare_run(candidate)
+        except Exception as exc:
+            report_error("scan_preparation_failed", exc)
+            raise
+        telemetry_start(candidate)
 
         vars(self.args).update(vars(candidate))
         self.init_run_state()
@@ -221,10 +230,6 @@ class GoTuiRuntime:
     def start_scan(self) -> None:
         if self.scan_task is None:
             self.scan_task = asyncio.create_task(self._run_scan())
-
-    def capture_status(self, phase: str) -> None:
-        if phase.startswith("Warning:"):
-            self.controller.add_message(phase, level="warning")
 
     async def _run_scan(self) -> None:
         image = str(load_settings().runtime.image or "strix-sandbox:latest")
@@ -241,7 +246,6 @@ class GoTuiRuntime:
                 max_budget_usd=self.args.max_budget_usd,
                 event_sink=self.capture_event,
                 mcp_status_sink=self.capture_mcp_status,
-                status_sink=self.capture_status,
                 approval_event_sink=self.capture_approval,
             )
             await self._sync_agent_state()
@@ -256,6 +260,7 @@ class GoTuiRuntime:
             self.controller.scan_state = "completed" if report_status == "completed" else "stopped"
         except Exception as exc:
             logger.exception("Go TUI scan failed")
+            report_error("unhandled_exception", exc)
             if self.report_state is not None and self.report_state.scan_ended_exit_reason is None:
                 self.report_state.scan_ended_exit_reason = "error"
             self.scan_error = exc
@@ -453,7 +458,7 @@ class GoTuiRuntime:
         # A checkout may also contain a stale wheel/build sidecar. Running the
         # current source is the deterministic development choice.
         if (source / "go.mod").is_file() and shutil.which("go"):
-            return ["go", "run", "-mod=readonly", "-buildvcs=false", "./cmd/strix-tui"]
+            return ["go", "run", "./cmd/strix-tui"]
         packaged = get_strix_resource_path("bin", tui_executable())
         if packaged.is_file():
             return [str(packaged)]
@@ -492,14 +497,6 @@ class GoTuiRuntime:
             command = self.binary_command()
             cwd = str(tui_source_dir()) if command[:2] == ["go", "run"] else None
             if cwd is not None:
-                env.update(
-                    GOENV="off",
-                    GOWORK="off",
-                    GOTOOLCHAIN="local",
-                    GOPROXY="off",
-                    GONOPROXY="none",
-                    GOFLAGS="",
-                )
                 # go run compiles the sidecar when the build cache is cold, so
                 # tell the terminal why nothing is on screen yet.
                 print(

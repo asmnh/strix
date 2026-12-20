@@ -3,7 +3,7 @@
 Public surface:
 
 - :class:`Settings` — composite model. Get via :func:`load_settings`.
-- :class:`LlmSettings`, :class:`RuntimeSettings`, :class:`RecordingSettings`,
+- :class:`LlmSettings`, :class:`RuntimeSettings`, :class:`TelemetrySettings`,
   :class:`IntegrationSettings` — sub-models, attribute-accessed off
   ``Settings``.
 - :func:`load_settings` — memoized resolve (env > JSON file > defaults).
@@ -22,9 +22,9 @@ from strix.config.settings import (
     DedupeSettings,
     IntegrationSettings,
     LlmSettings,
-    RecordingSettings,
     RuntimeSettings,
     Settings,
+    TelemetrySettings,
 )
 
 
@@ -34,9 +34,9 @@ __all__ = [
     "DedupeSettings",
     "IntegrationSettings",
     "LlmSettings",
-    "RecordingSettings",
     "RuntimeSettings",
     "Settings",
+    "TelemetrySettings",
     "apply_config_override",
     "load_settings",
     "persist_current",

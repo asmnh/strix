@@ -1,7 +1,7 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "theme": "maple",
-  "name": "Strix local fork",
+  "name": "Strix",
   "colors": {
     "primary": "#000000",
     "light": "#ffffff",
@@ -33,7 +33,6 @@
             "group": "LLM Providers",
             "pages": [
               "llm-providers/overview",
-              "llm-providers/local",
               "llm-providers/openai",
               "llm-providers/anthropic",
               "llm-providers/vercel-ai-gateway",
@@ -41,7 +40,8 @@
               "llm-providers/vertex",
               "llm-providers/bedrock",
               "llm-providers/azure",
-              "llm-providers/novita"
+              "llm-providers/novita",
+              "llm-providers/local"
             ]
           },
           {
@@ -72,29 +72,48 @@
             ]
           }
         ]
+      },
+      {
+        "tab": "Cloud",
+        "groups": [
+          {
+            "group": "Strix Cloud",
+            "pages": [
+              "cloud/overview",
+              "cloud/cli"
+            ]
+          }
+        ]
       }
     ],
     "global": {
       "anchors": [
         {
-          "anchor": "Operator manual",
-          "href": "https://github.com/asmnh/strix/blob/main/docs/README.md",
-          "icon": "book"
+          "anchor": "GitHub",
+          "href": "https://github.com/usestrix/strix",
+          "icon": "github"
         },
         {
-          "anchor": "GitHub",
-          "href": "https://github.com/asmnh/strix",
-          "icon": "github"
+          "anchor": "Discord",
+          "href": "https://discord.gg/strix-ai",
+          "icon": "discord"
         }
       ]
     }
   },
   "navbar": {
-    "links": []
+    "links": [],
+    "primary": {
+      "type": "button",
+      "label": "Try Strix Cloud",
+      "href": "https://app.strix.ai"
+    }
   },
   "footer": {
     "socials": {
-      "github": "https://github.com/asmnh/strix"
+      "x": "https://x.com/strix_ai",
+      "github": "https://github.com/usestrix",
+      "discord": "https://discord.gg/strix-ai"
     }
   },
   "fonts": {
@@ -109,7 +128,7 @@
   "appearance": {
     "default": "dark"
   },
-  "description": "Operator guide and self-hosted reference",
+  "description": "Open-source AI Hackers to secure your Apps",
   "background": {
     "decoration": "grid"
   }

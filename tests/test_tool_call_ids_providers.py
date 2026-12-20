@@ -294,7 +294,6 @@ def _final_history(handler: type[_Gateway]) -> list[dict[str, Any]]:
     return messages
 
 
-@pytest.mark.usefixtures("hosted_inference")
 @pytest.mark.asyncio
 @pytest.mark.parametrize("stream", [True, False], ids=["streamed", "non-streamed"])
 @pytest.mark.parametrize("scenario_name", list(SCENARIOS))
@@ -363,7 +362,6 @@ async def test_tool_call_ids_are_repaired_on_every_route(
             seen.add(original)
 
 
-@pytest.mark.usefixtures("hosted_inference")
 @pytest.mark.asyncio
 @pytest.mark.parametrize("stream", [True, False], ids=["streamed", "non-streamed"])
 @pytest.mark.parametrize("model", MODELS)

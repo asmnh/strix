@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from strix.utils.secret_files import SECRET_FILE_MODE, read_secret_object, write_secret_text
+from strix.utils.secret_files import SECRET_FILE_MODE, write_secret_text
 
 
 if TYPE_CHECKING:
@@ -54,7 +54,6 @@ def test_a_stale_temporary_does_not_leak_its_mode(tmp_path: Path) -> None:
 
     write_secret_text(target, "{}")
     assert stat.S_IMODE(target.stat().st_mode) == SECRET_FILE_MODE
-    assert stale.read_text() == "leftover"
 
 
 def test_overwriting_an_existing_record_keeps_it_restricted(tmp_path: Path) -> None:
@@ -64,30 +63,3 @@ def test_overwriting_an_existing_record_keeps_it_restricted(tmp_path: Path) -> N
     assert json.loads(target.read_text(encoding="utf-8"))["v"] == 2
     if sys.platform != "win32":
         assert stat.S_IMODE(target.stat().st_mode) == SECRET_FILE_MODE
-
-
-def test_linked_store_rejected(tmp_path: Path) -> None:
-    target = tmp_path / "real.json"
-    target.write_text("{}")
-    link = tmp_path / "alias"
-    link.symlink_to(target)
-    with pytest.raises(ValueError):
-        read_secret_object(link)
-    with pytest.raises(ValueError):
-        write_secret_text(link, "unsafe")
-    assert target.read_text() == "{}"
-
-
-def test_write_failure_preserves_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    target = tmp_path / "state" / "settings.json"
-    write_secret_text(target, "{}")
-    assert stat.S_IMODE(target.parent.stat().st_mode) == 0o700
-
-    def fail(_fd: int) -> None:
-        raise OSError("fixture disk failure")
-
-    monkeypatch.setattr(os, "fsync", fail)
-    with pytest.raises(OSError):
-        write_secret_text(target, "new")
-    assert list(target.parent.iterdir()) == [target]
-    assert target.read_text() == "{}"

@@ -46,7 +46,7 @@ if ! command -v go &> /dev/null; then
 fi
 
 echo -e "\n${BLUE}Installing dependencies...${NC}"
-uv sync --locked --offline --no-python-downloads --no-build
+uv sync --frozen
 
 VERSION=$(grep '^version' pyproject.toml | head -1 | sed 's/.*"\(.*\)"/\1/')
 echo -e "${YELLOW}Version:${NC} $VERSION"
@@ -60,10 +60,10 @@ if [ "$OS_NAME" = "windows" ]; then
     TUI_BINARY="${TUI_BINARY}.exe"
 fi
 mkdir -p build/sidecar
-(cd strix/interface/tui && GOENV=off GOWORK=off GOTOOLCHAIN=local GOPROXY=off GONOPROXY=none GOFLAGS= CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o "../../../$TUI_BINARY" ./cmd/strix-tui)
+(cd strix/interface/tui && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "../../../$TUI_BINARY" ./cmd/strix-tui)
 
 echo -e "\n${BLUE}Building binary with PyInstaller...${NC}"
-uv run --locked --offline --no-sync pyinstaller strix.spec --noconfirm
+uv run pyinstaller strix.spec --noconfirm
 
 RELEASE_DIR="dist/release"
 mkdir -p "$RELEASE_DIR"

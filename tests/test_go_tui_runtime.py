@@ -110,13 +110,7 @@ def test_binary_command_prefers_current_source_over_packaged_sidecar(
     monkeypatch.setattr(go_tui, "get_strix_resource_path", lambda *_parts: sidecar)
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/go" if name == "go" else None)
 
-    assert GoTuiRuntime.binary_command() == [
-        "go",
-        "run",
-        "-mod=readonly",
-        "-buildvcs=false",
-        "./cmd/strix-tui",
-    ]
+    assert GoTuiRuntime.binary_command() == ["go", "run", "./cmd/strix-tui"]
 
 
 def test_binary_command_reports_missing_sidecar(
@@ -353,6 +347,7 @@ async def test_runtime_prepares_state_before_launch_and_scans_only_after_ready(
     monkeypatch.setattr(go_tui, "preflight_model_connection", preflight)
     monkeypatch.setattr(go_tui, "persist_current", lambda: calls.append("persist"))
     monkeypatch.setattr(go_tui, "prepare_run", lambda _args: calls.append("prepare"))
+    monkeypatch.setattr(go_tui, "telemetry_start", lambda _args: calls.append("telemetry"))
     monkeypatch.setattr(runtime, "init_run_state", init_state)
     monkeypatch.setattr(runtime, "start_scan", start_scan)
 
@@ -567,6 +562,7 @@ async def test_setup_preflights_model_before_starting(
     monkeypatch.setattr(go_tui, "persist_current", lambda: calls.append("persist"))
     monkeypatch.setattr(go_tui, "build_targets_info", build)
     monkeypatch.setattr(go_tui, "prepare_run", prepare)
+    monkeypatch.setattr(go_tui, "telemetry_start", lambda _args: calls.append("telemetry"))
     monkeypatch.setattr(runtime, "init_run_state", lambda: calls.append("state"))
     monkeypatch.setattr(runtime, "start_scan", lambda: calls.append("scan"))
 
@@ -575,7 +571,7 @@ async def test_setup_preflights_model_before_starting(
     await runtime.start_from_setup()
 
     # The same steps, in the same order, as main() takes before a direct launch.
-    assert calls == ["preflight", "persist", "targets", "prepare", "state", "scan"]
+    assert calls == ["preflight", "persist", "targets", "prepare", "telemetry", "state", "scan"]
     assert runtime.args.scan_mode == "quick"
     assert runtime.args.instruction == ""
     assert runtime.args.max_budget_usd == 8.5
@@ -735,6 +731,7 @@ async def test_confirmed_target_less_launch_mounts_workspace_without_targets(
         lambda _args, **_kw: pytest.fail("a target-less launch must not build targets"),
     )
     monkeypatch.setattr(go_tui, "prepare_run", prepared.append)
+    monkeypatch.setattr(go_tui, "telemetry_start", lambda _args: None)
     monkeypatch.setattr(runtime, "init_run_state", lambda: None)
     monkeypatch.setattr(runtime, "start_scan", lambda: None)
 
@@ -769,6 +766,7 @@ async def test_setup_preserves_prepared_cli_targets(
         lambda _args, **_kw: pytest.fail("prepared targets should not be rebuilt"),
     )
     monkeypatch.setattr(go_tui, "prepare_run", lambda _args: calls.append("prepare"))
+    monkeypatch.setattr(go_tui, "telemetry_start", lambda _args: calls.append("telemetry"))
     monkeypatch.setattr(runtime, "init_run_state", lambda: calls.append("state"))
     monkeypatch.setattr(runtime, "start_scan", lambda: calls.append("scan"))
 
@@ -776,7 +774,7 @@ async def test_setup_preserves_prepared_cli_targets(
 
     assert runtime.controller.targets == ["https://example.com"]
     assert runtime.args.targets_info[0]["type"] == "web"
-    assert calls == ["persist", "prepare", "state", "scan"]
+    assert calls == ["persist", "prepare", "telemetry", "state", "scan"]
 
 
 @pytest.mark.asyncio
@@ -822,6 +820,7 @@ async def test_setup_target_change_preserves_local_targets(
     monkeypatch.setattr(go_tui, "preflight_model_connection", preflight)
     monkeypatch.setattr(go_tui, "build_targets_info", build)
     monkeypatch.setattr(go_tui, "prepare_run", lambda _args: None)
+    monkeypatch.setattr(go_tui, "telemetry_start", lambda _args: None)
     monkeypatch.setattr(runtime, "init_run_state", lambda: None)
     monkeypatch.setattr(runtime, "start_scan", lambda: None)
 
@@ -901,6 +900,7 @@ async def test_setup_same_basename_uses_combined_workspace_names_on_retry(
     monkeypatch.setattr(go_tui, "preflight_model_connection", preflight)
     monkeypatch.setattr(go_tui, "build_targets_info", build)
     monkeypatch.setattr(go_tui, "prepare_run", prepare)
+    monkeypatch.setattr(go_tui, "telemetry_start", lambda _args: None)
     monkeypatch.setattr(runtime, "init_run_state", lambda: started.append("state"))
     monkeypatch.setattr(runtime, "start_scan", lambda: started.append("scan"))
 
@@ -1000,6 +1000,7 @@ async def test_setup_rebuild_canonicalizes_relative_local_target(
     )
     monkeypatch.setattr(go_tui, "preflight_model_connection", preflight)
     monkeypatch.setattr(go_tui, "prepare_run", prepare)
+    monkeypatch.setattr(go_tui, "telemetry_start", lambda _args: None)
     monkeypatch.setattr(runtime, "init_run_state", lambda: None)
     monkeypatch.setattr(runtime, "start_scan", lambda: None)
 
@@ -1030,6 +1031,7 @@ async def test_setup_prepare_system_exit_is_recoverable_and_transactional(
     runtime = GoTuiRuntime(runtime_args)
     runtime.controller.scan_mode = "quick"
     runtime.controller.instruction = ""
+    telemetry_started = False
 
     async def preflight(_model: str) -> None:
         return None
@@ -1040,6 +1042,10 @@ async def test_setup_prepare_system_exit_is_recoverable_and_transactional(
         candidate.targets_info[0]["details"]["url"] = "https://mutated.example"
         raise ValueError("invalid diff scope")
 
+    def telemetry(_candidate: argparse.Namespace) -> None:
+        nonlocal telemetry_started
+        telemetry_started = True
+
     monkeypatch.setattr(
         go_tui,
         "load_settings",
@@ -1047,11 +1053,13 @@ async def test_setup_prepare_system_exit_is_recoverable_and_transactional(
     )
     monkeypatch.setattr(go_tui, "preflight_model_connection", preflight)
     monkeypatch.setattr(go_tui, "prepare_run", fail_prepare)
+    monkeypatch.setattr(go_tui, "telemetry_start", telemetry)
 
     with pytest.raises(ValueError, match="invalid diff scope"):
         await runtime.start_from_setup()
 
     assert vars(runtime.args) == original_args
+    assert telemetry_started is False
     assert runtime.scan_task is None
 
 
@@ -1252,6 +1260,7 @@ async def test_direct_launch_starts_the_prepared_scan_without_a_model_round_trip
     monkeypatch.setattr(go_tui, "preflight_model_connection", preflight)
     monkeypatch.setattr(go_tui, "persist_current", lambda: order.append("persist"))
     monkeypatch.setattr(go_tui, "prepare_run", lambda _args: order.append("prepare"))
+    monkeypatch.setattr(go_tui, "telemetry_start", lambda _args: order.append("telemetry"))
     monkeypatch.setattr(runtime, "init_run_state", lambda: order.append("state"))
     monkeypatch.setattr(runtime, "start_scan", lambda: order.append("scan"))
 

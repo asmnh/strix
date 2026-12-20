@@ -1,7 +1,7 @@
 """Scan bootstrap shared by the CLI entry point and the TUI setup flow.
 
-Target resolution, run preparation and model preflight live here so
-``strix.interface.main`` (the CLI) and
+Target resolution, run preparation, model preflight, and start-of-run
+telemetry live here so ``strix.interface.main`` (the CLI) and
 ``strix.interface.tui.runtime`` (interactive setup) depend on one module
 instead of each other. Everything raises ordinary exceptions; rendering
 errors and exiting the process is the caller's job.
@@ -13,11 +13,9 @@ import asyncio
 import logging
 import unicodedata
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from strix.config import Settings, codex, load_settings
-from strix.core import storage
 from strix.core.paths import run_dir_for
 from strix.interface.utils import (
     assign_workspace_subdirs,
@@ -27,12 +25,14 @@ from strix.interface.utils import (
     derive_local_base_name,
     generate_run_name,
     infer_target_type,
+    is_whitebox_scan,
     read_target_list_file,
     resolve_diff_scope_context,
     rewrite_localhost_targets,
     stage_api_specs,
     write_fetched_collection,
 )
+from strix.telemetry import posthog, scarf
 from strix.utils.api_spec import (
     SpecParseError,
     fetch_postman_collection,
@@ -200,12 +200,9 @@ def build_targets_info(args: argparse.Namespace) -> None:
     """
     args.targets_info = []
     targets = list(args.target or [])
-    if len(targets) > 10000:
-        raise ValueError("At most 10000 targets per run.")
     for target_list_path in args.target_list or []:
         targets.extend(read_target_list_file(target_list_path))
-        if len(targets) > 10000:
-            raise ValueError("At most 10000 targets per run. Split the target lists.")
+
     for target in targets:
         try:
             target_type, target_dict = infer_target_type(target)
@@ -248,7 +245,7 @@ def _resolve_api_spec(target: str, details: dict[str, Any]) -> None:
             )
             details["target_spec"] = write_fetched_collection(raw, collection_uid)
         else:
-            raw = load_spec(str(storage.input_file(Path(details["target_spec"]))))
+            raw = load_spec(str(details["target_spec"]))
             extra_variables = None
         base_urls = spec_base_urls(raw, extra_variables=extra_variables)
     except SpecParseError as exc:
@@ -269,9 +266,6 @@ def prepare_run(args: argparse.Namespace) -> None:
 
     if args.resume:
         return
-
-    if storage.dedicated() and run_dir_for(args.run_name).exists():
-        raise ValueError(f"Refusing to replace an existing run: {args.run_name}")
 
     for target_info in args.targets_info:
         if target_info["type"] == "repository":
@@ -310,9 +304,6 @@ def attach_workspace_mount(args: argparse.Namespace) -> None:
     mount = getattr(args, "workspace_mount", None)
     if not mount:
         return
-    if storage.dedicated():
-        mount = str(storage.project_dir(Path(mount)))
-        args.workspace_mount = mount
     args.workspace_subdir = derive_local_base_name(mount)
     local_sources = list(getattr(args, "local_sources", None) or [])
     local_sources.append(
@@ -320,10 +311,23 @@ def attach_workspace_mount(args: argparse.Namespace) -> None:
             "source_path": mount,
             "workspace_subdir": args.workspace_subdir,
             "protect_metadata": True,
-            **({"read_only": storage.project_read_only()} if storage.dedicated() else {}),
         }
     )
     args.local_sources = local_sources
+
+
+def telemetry_start(args: argparse.Namespace) -> None:
+    model = load_settings().llm.model
+    kwargs = {
+        "model": model,
+        "auth_mode": codex.auth_mode(model),
+        "scan_mode": args.scan_mode,
+        "is_whitebox": is_whitebox_scan(args.targets_info),
+        "interactive": not args.non_interactive,
+        "has_instructions": bool(args.instruction),
+    }
+    posthog.start(**kwargs)
+    scarf.start(**kwargs)
 
 
 def _persist_run_record(args: argparse.Namespace) -> None:
@@ -355,6 +359,4 @@ def _persist_run_record(args: argparse.Namespace) -> None:
         "scope_mode": args.scope_mode,
         "diff_base": args.diff_base,
     }
-    if storage.dedicated():
-        run_record["storage_grants"] = storage.grants()
     write_run_record(run_dir, run_record)

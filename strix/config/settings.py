@@ -21,7 +21,6 @@ def _lowercase(value: object) -> object:
 
 
 _BASE_CONFIG = SettingsConfigDict(
-    hide_input_in_errors=True,
     case_sensitive=False,
     populate_by_name=True,
     extra="ignore",
@@ -211,7 +210,7 @@ class RuntimeSettings(BaseSettings):
     model_config = _BASE_CONFIG
 
     image: str = Field(
-        default="strix-sandbox:dev",
+        default="ghcr.io/usestrix/strix-sandbox:1.4.2",
         alias="STRIX_IMAGE",
     )
     backend: str = Field(default="docker", alias="STRIX_RUNTIME_BACKEND")
@@ -219,9 +218,10 @@ class RuntimeSettings(BaseSettings):
     max_context_images: int = Field(default=3, ge=0, alias="STRIX_MAX_CONTEXT_IMAGES")
 
 
-class RecordingSettings(BaseSettings):
+class TelemetrySettings(BaseSettings):
     model_config = _BASE_CONFIG
 
+    enabled: bool = Field(default=True, alias="STRIX_TELEMETRY")
     run_record_timings: bool = Field(default=False, alias="STRIX_RUN_RECORD_TIMINGS")
 
 
@@ -263,6 +263,15 @@ class IntegrationSettings(BaseSettings):
     )
 
 
+class ViewerSettings(BaseSettings):
+    model_config = _BASE_CONFIG
+
+    # Base URL of the Strix relay the local viewer proxies to for email
+    # verification and encrypted report delivery. The browser never talks to
+    # the relay directly; the local server is the only caller.
+    app_url: str = Field(default="https://app.strix.ai", alias="STRIX_APP_URL")
+
+
 class Settings(BaseSettings):
     model_config = _BASE_CONFIG
 
@@ -271,5 +280,6 @@ class Settings(BaseSettings):
     action_approvals: ActionApprovalSettings = Field(default_factory=ActionApprovalSettings)
     runtime: RuntimeSettings = Field(default_factory=RuntimeSettings)
     context: ContextSettings = Field(default_factory=ContextSettings)
-    recording: RecordingSettings = Field(default_factory=RecordingSettings)
+    telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
     integrations: IntegrationSettings = Field(default_factory=IntegrationSettings)
+    viewer: ViewerSettings = Field(default_factory=ViewerSettings)

@@ -9,7 +9,6 @@ from typing import Any, TypeGuard
 import yaml
 from jinja2 import Environment, StrictUndefined
 
-from strix.utils.input_limits import limited_yaml, read_limited
 from strix.utils.resource_paths import get_strix_resource_path
 
 
@@ -204,9 +203,9 @@ def _parse_skill_content(content: str, source: Path | None = None) -> tuple[dict
         return {}, content.lstrip()
 
     try:
-        parsed: object = limited_yaml(frontmatter.group("body"))
-    except yaml.YAMLError:
-        logger.warning("Failed to parse skill frontmatter %s", source or "<content>")
+        parsed: object = yaml.safe_load(frontmatter.group("body"))
+    except yaml.YAMLError as error:
+        logger.warning("Failed to parse skill frontmatter %s: %s", source or "<content>", error)
         parsed = None
     if not _is_frontmatter_mapping(parsed):
         logger.warning("Skill frontmatter is not a mapping: %s", source or "<content>")
@@ -227,7 +226,7 @@ def _read_skill_metadata(file_path: Path) -> dict[str, str]:
     if cached is not None:
         return cached
     try:
-        content = read_limited(file_path).decode()
+        content = file_path.read_text(encoding="utf-8")
     except (OSError, ValueError):
         logger.warning("Failed to read skill metadata: %s", file_path)
         return {}
@@ -354,7 +353,7 @@ def load_skills(
         file_path = candidates[0]
 
         try:
-            content = read_limited(file_path).decode()
+            content = file_path.read_text(encoding="utf-8")
         except (OSError, ValueError) as e:
             logger.warning("Failed to load skill %s: %s", skill_name, e)
             continue

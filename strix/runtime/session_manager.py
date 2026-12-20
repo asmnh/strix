@@ -18,12 +18,10 @@ from agents.sandbox.entries import BaseEntry, LocalDir
 from agents.sandbox.manifest import Environment, Manifest
 
 from strix.config import load_settings
-from strix.core import storage
 from strix.runtime.backends import backend_supports_bind_mounts, get_backend
 from strix.runtime.caido_bootstrap import bootstrap_caido, start_proxy_fallback
 from strix.runtime.caido_handle import CaidoBootstrapHandle
 from strix.runtime.deferred_session import DeferredSandboxClient, DeferredSandboxSession
-from strix.runtime.mounts import build_bind_mounts as build_bind_mounts  # noqa: PLC0414
 
 
 if TYPE_CHECKING:
@@ -46,6 +44,8 @@ _SESSION_CACHE: dict[str, dict[str, Any]] = {}
 
 # Manifest root inside the container; entry keys hang off this path.
 _WORKSPACE_ROOT = "/workspace"
+
+_PROTECTED_METADATA_NAMES = (".git", ".agents", ".codex")
 
 # Extra files travel as one tar archive: a single upload plus one extraction
 # inside the sandbox, instead of several round trips per file.
@@ -76,6 +76,22 @@ def _proxy_env(caido_url: str, *, enabled: bool) -> dict[str, str]:
         "ALL_PROXY": caido_url,
         "NO_PROXY": "localhost,127.0.0.1",
     }
+
+
+def build_bind_mounts(local_sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    bind_mounts: list[dict[str, Any]] = []
+    for src in local_sources:
+        ws_subdir = src.get("workspace_subdir") or ""
+        host_path = src.get("source_path") or ""
+        if not ws_subdir or not host_path:
+            continue
+        resolved = Path(host_path).expanduser().resolve()
+        target = f"{_WORKSPACE_ROOT}/{ws_subdir}"
+        read_only = bool(src.get("read_only"))
+        bind_mounts.append({"source": str(resolved), "target": target, "read_only": read_only})
+        if src.get("protect_metadata") and not read_only:
+            bind_mounts.extend(_metadata_mounts(resolved, target))
+    return bind_mounts
 
 
 def build_manifest_entries(local_sources: list[dict[str, Any]]) -> dict[str | Path, BaseEntry]:
@@ -223,6 +239,39 @@ async def stage_extra_files(session: BaseSandboxSession, archive: bytes) -> None
         )
 
 
+def _metadata_mounts(tree: Path, target: str) -> list[dict[str, Any]]:
+    mounts: list[dict[str, Any]] = []
+    for name in _PROTECTED_METADATA_NAMES:
+        metadata = tree / name
+        if not metadata.is_dir() and not metadata.is_file():
+            continue
+        if not metadata.resolve().is_relative_to(tree):
+            continue
+        mounts.append({"source": str(metadata), "target": f"{target}/{name}", "read_only": True})
+        gitdir = _gitdir_from_pointer(metadata) if metadata.is_file() else None
+        if gitdir is not None and gitdir.exists() and gitdir.is_relative_to(tree):
+            relative = gitdir.relative_to(tree).as_posix()
+            mounts.append(
+                {"source": str(gitdir), "target": f"{target}/{relative}", "read_only": True}
+            )
+    return mounts
+
+
+def _gitdir_from_pointer(git_file: Path) -> Path | None:
+    try:
+        content = git_file.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in content.splitlines():
+        prefix, _, value = line.partition(":")
+        if prefix.strip() == "gitdir" and value.strip():
+            candidate = Path(value.strip()).expanduser()
+            if not candidate.is_absolute():
+                candidate = git_file.parent / candidate
+            return candidate.resolve()
+    return None
+
+
 async def _resolve_extra_file_archive(
     extra_files: list[dict[str, Any]] | Awaitable[list[dict[str, Any]] | None] | None,
     local_sources: list[dict[str, Any]],
@@ -232,45 +281,25 @@ async def _resolve_extra_file_archive(
 
 
 async def _bootstrap_or_fall_back(
-    session: Any,
-    *,
-    host_url: str,
-    container_url: str,
-    upstream: str | None,
-    status_sink: StatusSink | None = None,
+    session: Any, *, host_url: str, container_url: str, upstream: str | None
 ) -> Any:
     try:
         return await bootstrap_caido(session, host_url=host_url, container_url=container_url)
     except Exception:
-        started = await _start_pass_through(session, upstream)
-        if status_sink:
-            outcome = (
-                "pass-through active, capture unavailable"
-                if started
-                else "pass-through unavailable"
-            )
-            status_sink(f"Warning: Caido startup failed, {outcome}")
+        await _start_pass_through(session, upstream)
         raise
 
 
-async def _start_pass_through(session: Any, upstream: str | None) -> bool:
+async def _start_pass_through(session: Any, upstream: str | None) -> None:
     try:
         started = await start_proxy_fallback(session, port=_CONTAINER_CAIDO_PORT, upstream=upstream)
     except Exception:
         logger.exception("Pass-through proxy raised after the Caido bootstrap failed")
-        return False
+        return
     if started:
         logger.warning("Caido bootstrap failed; sandbox traffic now uses a pass-through proxy")
     else:
         logger.error("Caido bootstrap failed and the pass-through proxy did not start")
-    return started
-
-
-def _session_backend_name() -> str:
-    backend_name = load_settings().runtime.backend
-    if storage.dedicated() and backend_name != "docker":
-        raise ValueError("The dedicated controller requires the Docker backend")
-    return backend_name
 
 
 async def create_or_reuse(
@@ -314,11 +343,11 @@ async def create_or_reuse(
         logger.info("Reusing existing sandbox session for scan %s", scan_id)
         return cached
 
-    backend_name = _session_backend_name()
+    backend_name = load_settings().runtime.backend
     backend = get_backend(backend_name)
 
     if backend_supports_bind_mounts(backend_name):
-        bind_mounts = build_bind_mounts(local_sources, run_name=scan_id)
+        bind_mounts = build_bind_mounts(local_sources)
         entries: dict[str | Path, BaseEntry] = {}
     else:
         bind_mounts = []
@@ -384,7 +413,6 @@ async def create_or_reuse(
             host_url=host_caido_url,
             container_url=container_caido_url,
             upstream=proxy_upstream,
-            status_sink=report,
         )
 
     if defer:
@@ -457,36 +485,31 @@ async def _discard_session(client: Any, session: Any) -> None:
         logger.warning("Discarding a half-started sandbox session failed", exc_info=True)
 
 
-async def cleanup(scan_id: str) -> str:
+async def cleanup(scan_id: str) -> None:
     """Tear down ``scan_id``'s container and drop its cache entry.
 
-    Return a local disposition even when cleanup fails. Deferred startup
-    may still be settling when the caller regains control.
+    Best-effort: any error during ``client.delete`` is logged and
+    swallowed. We never want a cleanup failure to prevent the next
+    scan from starting; the worst case is a stranded container that
+    Docker's normal reaping will catch on next ``docker prune``.
     """
     bundle = _SESSION_CACHE.pop(scan_id, None)
     if bundle is None:
         logger.debug("cleanup(%s): no cached session", scan_id)
-        return "no cached session"
+        return
 
-    outcome = (
-        "cleanup pending verification"
-        if isinstance(bundle["session"], DeferredSandboxSession)
-        else "cleanup completed"
-    )
     caido_client = bundle.get("caido_client")
     if caido_client is not None:
         try:
             await caido_client.aclose()
         except Exception:  # noqa: BLE001
-            outcome = "proxy close failed"
             logger.debug("cleanup(%s): caido_client.aclose() raised", scan_id, exc_info=True)
 
     client = bundle["client"]
     try:
         await client.delete(bundle["session"])
-        logger.info("Sandbox session for run %s: %s", scan_id, outcome)
+        logger.info("Cleaned up sandbox session for scan %s", scan_id)
     except Exception:
-        outcome = "sandbox cleanup failed, check for a stranded container"
         logger.exception(
             "cleanup(%s): client.delete raised; container may need manual reaping",
             scan_id,
@@ -497,6 +520,4 @@ async def cleanup(scan_id: str) -> str:
         try:
             docker_client.close()
         except Exception:  # noqa: BLE001
-            outcome += ", Docker client close failed"
             logger.debug("cleanup(%s): docker_client.close() raised", scan_id, exc_info=True)
-    return outcome

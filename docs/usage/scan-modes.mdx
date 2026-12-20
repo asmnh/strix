@@ -3,7 +3,7 @@ title: "Scan Modes"
 description: "Choose the right scan depth for your use case"
 ---
 
-The three modes select depth. The durations below are illustrative and can vary substantially with local models. They do not set a deadline. See [budget and turn semantics](/usage/cli) and inspect actual progress independently.
+Strix offers three scan modes to balance speed and thoroughness.
 
 ## Quick
 
@@ -12,7 +12,7 @@ strix --target ./app --scan-mode quick
 ```
 
 Fast checks for obvious vulnerabilities. Best for:
-- Local checks
+- CI/CD pipelines
 - Pull request validation
 - Rapid smoke tests
 
@@ -56,7 +56,7 @@ Deep mode is the default. It explores edge cases, chained vulnerabilities, and c
 
 | Scenario | Recommended Mode |
 |----------|------------------|
-| Local change review | Quick |
+| Every PR | Quick |
 | Weekly scans | Standard |
 | Before major release | Deep |
 | Bug bounty hunting | Deep |

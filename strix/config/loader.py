@@ -5,20 +5,18 @@ from __future__ import annotations
 import json
 import logging
 import os
+from pathlib import Path
 from types import UnionType
 from typing import TYPE_CHECKING, Any, Union, get_args, get_origin
 
 from pydantic import AliasChoices, BaseModel
 
-from strix.config.inference import InferenceError
 from strix.config.settings import LlmSettings, Settings
-from strix.core import storage
-from strix.utils.secret_files import read_secret_object, write_secret_text
+from strix.utils.secret_files import write_secret_text
 
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
     from pydantic.fields import FieldInfo
 
@@ -26,7 +24,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-_DEFAULT_PATH: Path = storage.settings_dir() / "cli-config.json"
+_DEFAULT_PATH: Path = Path.home() / ".strix" / "cli-config.json"
 _override: Path | None = None
 _cached: Settings | None = None
 
@@ -58,20 +56,9 @@ def load_settings() -> Settings:
 def apply_config_override(path: Path) -> None:
     """Switch the JSON source to ``path`` and invalidate the cache."""
     global _override, _cached  # noqa: PLW0603
-    _override = storage.config_file(path)
+    _override = path
     _cached = None
     logger.info("config override applied: %s", path)
-
-
-def check_inference_aliases() -> None:
-    """Reject ambiguous base URLs within a single source, preserving env precedence."""
-    aliases = {key.upper() for key in _aliases_for(LlmSettings.model_fields["api_base"])}
-    bases = {value for key, value in os.environ.items() if key.upper() in aliases}
-    if not bases:
-        saved = _read_env_block(_override or _DEFAULT_PATH)
-        bases = {str(saved[key]) for key in aliases if key in saved}
-    if len(bases) > 1:
-        raise InferenceError("Conflicting model base aliases. Set a single API base.")
 
 
 def persist_current() -> None:
@@ -83,26 +70,25 @@ def persist_current() -> None:
     any linked LLM connection var drops the whole stored connection first.
     """
     s = load_settings()
-    target = storage.config_file(_override or _DEFAULT_PATH)
-    data = read_secret_object(target)
-    env_block = _drop_stale_llm_connection(_env_block(data))
-    shell = {k.upper(): v for k, v in os.environ.items()}
+    target = _override or _DEFAULT_PATH
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    env_block = _drop_stale_llm_connection(_read_env_block(target))
     for sub_name in type(s).model_fields:
         sub_model = getattr(s, sub_name)
         if not isinstance(sub_model, BaseModel):
             continue
         for finfo in type(sub_model).model_fields.values():
             aliases = [alias.upper() for alias in _aliases_for(finfo)]
-            active = next((alias for alias in aliases if alias in shell), None)
+            active = next((alias for alias in aliases if alias in os.environ), None)
             if active is None:
                 continue
             for alias in aliases:
                 env_block.pop(alias, None)
-            if shell[active]:
-                env_block[active] = shell[active]
+            if os.environ[active]:
+                env_block[active] = os.environ[active]
 
-    data["env"] = env_block
-    write_secret_text(target, json.dumps(data, indent=2))
+    write_secret_text(target, json.dumps({"env": env_block}, indent=2))
 
 
 def _aliases_for(finfo: FieldInfo) -> list[str]:
@@ -181,39 +167,11 @@ def _drop_stale_llm_connection(env_block: dict[str, Any]) -> dict[str, Any]:
         [alias.upper() for alias in _aliases_for(LlmSettings.model_fields[name])]
         for name in _LINKED_LLM_FIELDS
     ]
-    shell = {k.upper(): v for k, v in os.environ.items()}
     changed = any(
-        (env_value := _first_alias_value(aliases, shell)) is not None
+        (env_value := _first_alias_value(aliases, os.environ)) is not None
         and env_value != _first_alias_value(aliases, env_block)
         for aliases in linked_aliases
     )
-    # A provider change can carry old custom credentials even when its API key is reset.
-    model, _, base = linked_aliases
-    old_base = _first_alias_value(base, env_block)
-    new_base = _first_alias_value(base, shell) if changed else old_base
-    switched = old_base != new_base or (
-        not new_base
-        and changed
-        and _first_alias_value(model, shell) != _first_alias_value(model, env_block)
-    )
-    if switched:
-        _require_fresh_options(env_block, shell, ("LLM_EXTRA_HEADERS", "LLM_EXTRA_BODY"))
-    for prefix, model_name in (
-        ("DEDUPE_LLM", "STRIX_DEDUPE_MODEL"),
-        ("ACTION_APPROVAL", "STRIX_ACTION_APPROVAL_MODEL"),
-    ):
-        endpoint = f"{prefix}_API_BASE"
-        inherited = not env_block.get(endpoint)
-        if (
-            (endpoint in shell and shell[endpoint] != env_block.get(endpoint))
-            or (inherited and switched)
-            or (model_name in shell and shell[model_name] != env_block.get(model_name))
-        ):
-            _require_fresh_options(
-                env_block,
-                shell,
-                (f"{prefix}_API_KEY", f"{prefix}_EXTRA_HEADERS", f"{prefix}_EXTRA_BODY"),
-            )
     if not changed:
         return env_block
     stale = {alias for aliases in linked_aliases for alias in aliases}
@@ -222,25 +180,15 @@ def _drop_stale_llm_connection(env_block: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in env_block.items() if k not in stale}
 
 
-def _require_fresh_options(
-    saved: dict[str, Any], shell: dict[str, str], names: tuple[str, ...]
-) -> None:
-    for name in names:
-        if saved.get(name) and name not in shell:
-            raise InferenceError(
-                f"Model route changed. Set {name} explicitly or use a separate config."
-            )
-
-
 def _read_env_block(path: Path) -> dict[str, Any]:
-    return _env_block(read_secret_object(storage.config_file(path)))
-
-
-def _env_block(data: dict[str, Any]) -> dict[str, Any]:
-    env_block = data.get("env", {})
+    """Return the ``env`` block stored in ``path`` with upper-cased keys, or ``{}``."""
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {}
+    env_block = data.get("env", {}) if isinstance(data, dict) else {}
     if not isinstance(env_block, dict):
-        raise TypeError("Expected an object for config env")
-    normalized = {str(k).upper(): v for k, v in env_block.items()}
-    if len(normalized) != len(env_block):
-        raise ValueError("Config env contains duplicate names differing only in case")
-    return normalized
+        return {}
+    return {str(k).upper(): v for k, v in env_block.items()}

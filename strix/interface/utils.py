@@ -1,4 +1,3 @@
-import io
 import ipaddress
 import json
 import logging
@@ -20,10 +19,9 @@ from rich.panel import Panel
 from rich.text import Text
 
 from strix.config import load_settings
-from strix.core import storage
 from strix.interface.terminal_text import sanitize_terminal_text
+from strix.telemetry import report_error
 from strix.utils.api_spec import detect_spec_format
-from strix.utils.input_limits import byte_limit, read_limited
 
 
 logger = logging.getLogger(__name__)
@@ -1193,7 +1191,7 @@ def infer_target_type(target: str) -> tuple[str, dict[str, str]]:  # noqa: PLR09
             if path.is_dir():
                 check_mountable_dir(path)
                 return "local_code", {"target_path": str(path.resolve())}
-            spec_format = detect_spec_format(storage.input_file(path))
+            spec_format = detect_spec_format(path)
             if spec_format is not None:
                 return "api_spec", {
                     "target_spec": str(path.resolve()),
@@ -1238,23 +1236,22 @@ def read_target_list_file(path_str: str) -> list[str]:
     if not path_str or not path_str.strip():
         raise ValueError("--target-list path must not be empty.")
 
-    path = storage.input_file(Path(path_str).expanduser())
+    path = Path(path_str).expanduser()
     if not path.is_file():
         raise ValueError(f"Target list file '{path_str}' is not an existing file.")
 
     try:
-        targets = []
-        for line in io.StringIO(read_limited(path).decode("utf-8-sig"), newline=None):
-            target = line.strip()
-            if target and not target.startswith("#"):
-                targets.append(target)
-                if len(targets) > 10000:
-                    raise ValueError("At most 10000 targets per list. Split this input.")
+        targets = [
+            target
+            for line in path.read_text(encoding="utf-8-sig").splitlines()
+            if (target := line.strip()) and not target.startswith("#")
+        ]
     except UnicodeDecodeError as e:
         raise ValueError(f"Target list file '{path_str}' must be valid UTF-8 text: {e!s}") from e
     except OSError as e:
         raise ValueError(f"Failed to read target list file '{path_str}': {e!s}") from e
 
+    targets = [target for target in targets if target]
     if not targets:
         raise ValueError(f"Target list file '{path_str}' is empty.")
     return targets
@@ -1313,6 +1310,11 @@ def assign_workspace_subdirs(targets_info: list[dict[str, Any]]) -> None:
         details["workspace_subdir"] = workspace_subdir
 
 
+def is_whitebox_scan(targets_info: list[dict[str, Any]]) -> bool:
+    """True iff any target is a local source tree (whitebox / source-aware)."""
+    return any(t.get("type") == "local_code" for t in targets_info or [])
+
+
 def collect_local_sources(targets_info: list[dict[str, Any]]) -> list[dict[str, Any]]:
     local_sources: list[dict[str, Any]] = []
 
@@ -1321,16 +1323,12 @@ def collect_local_sources(targets_info: list[dict[str, Any]]) -> list[dict[str, 
         workspace_subdir = details.get("workspace_subdir")
 
         if target_info["type"] == "local_code" and "target_path" in details:
-            read_only = bool(details.get("read_only"))
-            if storage.dedicated():
-                storage.project_dir(Path(details["target_path"]))
-                read_only = read_only or storage.project_read_only()
             local_sources.append(
                 {
                     "source_path": details["target_path"],
                     "workspace_subdir": workspace_subdir,
                     "protect_metadata": True,
-                    "read_only": read_only,
+                    "read_only": bool(details.get("read_only")),
                 }
             )
 
@@ -1411,7 +1409,7 @@ def _is_within(path: Path, ancestor: Path) -> bool:
 
 
 def check_mountable_dir(path: Path) -> None:
-    resolved = storage.project_dir(path) if storage.dedicated() else path.resolve()
+    resolved = path.resolve()
     if not resolved.is_dir():
         raise ValueError(f"'{path}' is not an existing directory.")
 
@@ -1514,11 +1512,7 @@ def write_fetched_collection(collection: dict[str, Any], collection_uid: str) ->
     Returns the file path, so a ``postman://`` target continues as an ordinary
     spec file from here on and the API key never leaves the host.
     """
-    # Fetched inputs are private and transient until staged for a particular run.
-    if storage.dedicated():
-        staging = Path(tempfile.mkdtemp(prefix="strix-collection-"))
-    else:
-        staging = storage.staging_dir("strix_api_specs", "fetched")
+    staging = Path(tempfile.gettempdir()) / "strix_api_specs" / "fetched"
     staging.mkdir(parents=True, exist_ok=True)
     path = staging / f"{sanitize_name(collection_uid)}.postman_collection.json"
     path.write_text(json.dumps(collection, indent=2), encoding="utf-8")
@@ -1537,17 +1531,13 @@ def stage_api_specs(targets_info: list[dict[str, Any]], run_name: str) -> list[d
     if not specs:
         return []
 
-    staging = storage.staging_dir("strix_api_specs", run_name)
-    if storage.dedicated() and staging.exists():
-        raise ValueError(f"Refusing to overwrite staged specifications: {staging}")
-    staging.mkdir(parents=True, exist_ok=not storage.dedicated())
+    staging = Path(tempfile.gettempdir()) / "strix_api_specs" / run_name
+    staging.mkdir(parents=True, exist_ok=True)
 
     used: set[str] = set()
     for target in specs:
         details = target["details"]
         source = Path(str(details["target_spec"]))
-        if details.get("source") != "postman_api":
-            source = storage.input_file(source)
         name = source.name
         stem, suffix = source.stem, source.suffix
         count = 1
@@ -1558,8 +1548,6 @@ def stage_api_specs(targets_info: list[dict[str, Any]], run_name: str) -> list[d
         shutil.copy2(source, staging / name)
         details["workspace_path"] = f"/workspace/{API_SPEC_WORKSPACE_SUBDIR}/{name}"
 
-    if storage.dedicated():
-        return [storage.spec_source(staging)]
     return [
         {
             "source_path": str(staging),
@@ -1576,7 +1564,7 @@ def clone_repository(repo_url: str, run_name: str, dest_name: str | None = None)
     if git_executable is None:
         raise FileNotFoundError("Git executable not found in PATH")
 
-    temp_dir = storage.staging_dir("strix_repos", run_name)
+    temp_dir = Path(tempfile.gettempdir()) / "strix_repos" / run_name
     temp_dir.mkdir(parents=True, exist_ok=True)
 
     if dest_name:
@@ -1584,14 +1572,9 @@ def clone_repository(repo_url: str, run_name: str, dest_name: str | None = None)
     else:
         repo_name = Path(repo_url).stem if repo_url.endswith(".git") else Path(repo_url).name
 
-    if storage.dedicated():
-        storage.component(repo_name)
     clone_path = temp_dir / repo_name
 
-    if storage.dedicated():
-        if clone_path.exists() or clone_path.is_symlink():
-            raise ValueError(f"Refusing to replace an existing clone: {clone_path}")
-    elif clone_path.exists():
+    if clone_path.exists():
         shutil.rmtree(clone_path)
 
     try:
@@ -1626,24 +1609,18 @@ def check_docker_connection() -> Any:
     try:
         return connect_docker()
     except DockerConnectionError as exc:
+        report_error("docker_unavailable", exc.cause)
         console = Console()
         error_text = Text()
         error_text.append("DOCKER NOT AVAILABLE", style="bold red")
         error_text.append("\n\n", style="white")
         error_text.append(f"Cannot connect to Docker at {exc.endpoint.label}.\n", style="white")
         error_text.append(f"{exc.detail}\n\n", style="dim red")
-        if exc.endpoint.required_label is not None:
-            error_text.append(
-                "Check the dedicated daemon, shared socket and project label. "
-                "Strix will not try another Docker context.\n",
-                style="white",
-            )
-        else:
-            error_text.append(
-                "Make sure Docker is running. If `docker info` works in this shell, strix uses "
-                "the same daemon. Otherwise set DOCKER_HOST.\n",
-                style="white",
-            )
+        error_text.append(
+            "Make sure Docker is running. If `docker info` works in this shell, strix uses "
+            "the same daemon. Otherwise set DOCKER_HOST.\n",
+            style="white",
+        )
 
         panel = Panel(
             error_text,
@@ -1656,13 +1633,61 @@ def check_docker_connection() -> Any:
         sys.exit(1)
 
 
+def image_exists(client: Any, image_name: str) -> bool:
+    from docker.errors import ImageNotFound
+
+    try:
+        client.images.get(image_name)
+    except ImageNotFound:
+        return False
+    else:
+        return True
+
+
+def update_layer_status(layers_info: dict[str, str], layer_id: str, layer_status: str) -> None:
+    if "Pull complete" in layer_status or "Already exists" in layer_status:
+        layers_info[layer_id] = "✓"
+    elif "Downloading" in layer_status:
+        layers_info[layer_id] = "↓"
+    elif "Extracting" in layer_status:
+        layers_info[layer_id] = "📦"
+    elif "Waiting" in layer_status:
+        layers_info[layer_id] = "⏳"
+    else:
+        layers_info[layer_id] = "•"
+
+
+def process_pull_line(
+    line: dict[str, Any], layers_info: dict[str, str], status: Any, last_update: str
+) -> str:
+    if "id" in line and "status" in line:
+        layer_id = line["id"]
+        update_layer_status(layers_info, layer_id, line["status"])
+
+        completed = sum(1 for v in layers_info.values() if v == "✓")
+        total = len(layers_info)
+
+        if total > 0:
+            update_msg = f"[bold cyan]Progress: {completed}/{total} layers complete"
+            if update_msg != last_update:
+                status.update(update_msg)
+                return update_msg
+
+    elif "status" in line and "id" not in line:
+        global_status = line["status"]
+        if "Pulling from" in global_status:
+            status.update("[bold cyan]Fetching image manifest...")
+        elif "Digest:" in global_status:
+            status.update("[bold cyan]Verifying image...")
+        elif "Status:" in global_status:
+            status.update("[bold cyan]Finalizing...")
+
+    return last_update
+
+
 def validate_config_file(config_path: str) -> Path:
     console = Console()
-    try:
-        path = storage.config_file(Path(config_path))
-    except ValueError as exc:
-        console.print(f"[bold red]Error:[/] {exc}")
-        sys.exit(1)
+    path = Path(config_path)
 
     if not path.exists():
         console.print(f"[bold red]Error:[/] Config file not found: {config_path}")
@@ -1673,8 +1698,9 @@ def validate_config_file(config_path: str) -> Path:
         sys.exit(1)
 
     try:
-        data = json.loads(read_limited(path))
-    except (ValueError, OSError, RecursionError) as e:
+        with path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+    except json.JSONDecodeError as e:
         console.print(f"[bold red]Error:[/] Invalid JSON in config file: {e}")
         sys.exit(1)
 
@@ -1731,7 +1757,7 @@ def resolve_workspace_files(specs: list[str] | None) -> list[dict[str, str]]:
     for spec in specs or []:
         raw, sep, dest = spec.rpartition(":")
         source_text = raw if sep and dest.strip() else spec
-        source = storage.input_file(Path(source_text.strip()).expanduser())
+        source = Path(source_text.strip()).expanduser()
         if not source.is_file():
             raise ValueError(f"'{source}' is not an existing file")
         try:
@@ -1758,15 +1784,12 @@ def resolve_workspace_files(specs: list[str] | None) -> list[dict[str, str]]:
 def read_workspace_files(workspace_files: list[dict[str, str]] | None) -> list[dict[str, Any]]:
     """Read resolved workspace files into engine ``extra_files`` entries."""
     entries: list[dict[str, Any]] = []
-    remaining = byte_limit("STRIX_WORKSPACE_MAX_BYTES", 64 * 1024 * 1024)
     for workspace_file in workspace_files or []:
-        source = storage.input_file(Path(workspace_file["source_path"]))
-        data = read_limited(source, remaining)
-        remaining -= len(data)
+        source = Path(workspace_file["source_path"])
         entries.append(
             {
                 "workspace_path": workspace_file["workspace_path"],
-                "content": data,
+                "content": source.read_bytes(),
             }
         )
     return entries

@@ -435,10 +435,12 @@ func (m Model) splashView() string {
 		lipgloss.NewStyle().Bold(true).Foreground(green).Render("Strix") +
 		lipgloss.NewStyle().Bold(true).Foreground(white).Render("!")
 	version := lipgloss.NewStyle().Foreground(white).Faint(true).Render("v" + appVersion)
+	tagline := lipgloss.NewStyle().Foreground(white).Faint(true).Render("Open-source AI hackers for your apps")
+	url := lipgloss.NewStyle().Bold(true).Foreground(green).Render("strix.ai")
 	// The wordmark is shared with the launch screen so the two read as one moment.
 	content := wordmark() + "\n\n" +
-		welcome + "\n" + version + "\n\n" +
-		start.String()
+		welcome + "\n" + version + "\n" + tagline + "\n\n" +
+		start.String() + "\n\n" + url
 	panel := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(green).Padding(1, 6).Align(lipgloss.Center).Render(content)
 	// #splash_screen background is solid black.
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, panel,
