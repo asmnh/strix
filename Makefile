@@ -26,11 +26,15 @@ help:
 	@echo "  tui-test      - Test the Bubble Tea TUI"
 	@echo "  tui-lint      - Vet and format-check the Bubble Tea TUI"
 
+# uv lets a package-specific binary exclusion override --no-build for that
+# package alone. The editable project needs Hatchling. Dependencies use wheels.
+UV_SYNC_FLAGS := --locked --offline --no-python-downloads --no-build --no-binary-package strix-agent
+
 install:
-	uv sync --locked --offline --no-python-downloads --no-build --no-dev
+	uv sync $(UV_SYNC_FLAGS) --no-dev
 
 dev-install:
-	uv sync --locked --offline --no-python-downloads --no-build
+	uv sync $(UV_SYNC_FLAGS)
 
 setup-dev: dev-install
 	uv run --locked --offline --no-sync pre-commit install

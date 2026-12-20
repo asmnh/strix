@@ -7,7 +7,7 @@ description: "Contribute to Strix development"
 
 Use the fork at `github.com/asmnh/strix` and review updates from `downstream` separately. GitHub Actions is disabled. Builds, generated assets and verification stay local. Keep private model credentials, session state, images and build caches out of the checkout and public reports.
 
-Use Python 3.12 or newer, uv and the committed lock. Developer tools require separate cached artifacts. The current `make install` and `make dev-install` combine an editable project with `--no-build`. With uv 0.10.2 that combination fails even before checking available wheels. `make setup-dev` depends on the same step. An offline lock check alone cannot establish installation readiness.
+Use Python 3.12 or newer, uv and the committed lock. `make install` and `make dev-install` sync offline and allow only the local `strix-agent` package to build from source for editable installation. Cache the pinned Hatchling backend, its dependencies and the required platform wheels first. `make dev-install` also needs the development group. `make setup-dev` additionally installs Git hooks.
 
 The npm and Go Make targets need prefilled caches. The recipes in `supply_chain/` separate network acquisition from offline compilation. Routine dependency promotion requires a 14-day release age and manual security review. Keep Vite development servers off shared networks. The runtime viewer uses static assets.
 

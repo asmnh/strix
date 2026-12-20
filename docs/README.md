@@ -60,7 +60,7 @@ docker --context orbstack compose --env-file /dev/null -p "$project" -f "$manife
 | Sandbox | [scripts/docker.sh](../scripts/docker.sh) remains the original style of single sandbox build. It requires the non-secret `STRIX_CA_BUILDER` alias and accepts an optional tag, default `dev`. It uses the selected Docker engine and the repository root as context. The [Dockerfile](../containers/Dockerfile) still downloads rolling components. Keep the image, CA key and caches local. No separate pre-CA base or bootstrap script is required. |
 | Dedicated engine | An image in the outer engine is absent from a new inner engine unless explicitly provisioned there. `STRIX_IMAGE` defaults to `strix-sandbox:dev`. Startup fails on a missing local image. Never substitute a public image or approve a tag alone. |
 
-**Fresh development environment.** [Make](../Makefile) assumes preloaded packages, a local interpreter and toolchains. Checking the lock does not populate caches. With uv 0.10.2 the current offline sync also refuses the editable project under `--no-build`. See the [observed failures](../HARDENING-REVIEW.md#r3-and-r4--development-and-controller-packaging) before relying on `make setup-dev`. No automatic installer, package refresh, application update check or self-update is provided. Review changes from `downstream` separately. `origin` is the fork.
+**Fresh development environment.** [Make](../Makefile) assumes preloaded packages, a local interpreter and toolchains. Checking the lock does not populate caches. `make install` and `make dev-install` permit the editable build of `strix-agent` while keeping dependency builds disabled. The pinned Hatchling backend and its dependencies must also be available offline. See [contributor notes](contributing.mdx) before using `make setup-dev`. No automatic installer, package refresh, application update check or self-update is provided. Review changes from `downstream` separately. `origin` is the fork.
 
 ### Certificate approval and rotation
 
@@ -137,6 +137,6 @@ The base and storage-only profiles have no external network. The optional [netwo
 | Project is read-only | Inspect both outer binds and the selected project grant. Never broaden unrelated mounts to fix an ownership problem. |
 | History missing | Check the Compose project, active state volume, staging, run root and any native working-directory difference before recreating anything. |
 | Viewer unreachable | Check whether publication was selected, the port matches, and the authorized URL belongs to this process. Keep the token private. |
-| Offline setup fails | Distinguish missing cached artifacts from the editable-install restriction. See [contributor notes](contributing.mdx). |
+| Offline setup fails | Check the interpreter, cached backend wheels and dependency wheels for your platform and selected groups. See [contributor notes](contributing.mdx). |
 
 For design history see the [roadmap](../HARDENING.md) and [implementation plan](../HARDENING-PLAN.md). For verification limits see the [operator review](../HARDENING-REVIEW.md). The full network, application, resume and cleanup exercises were intentionally omitted from this pass.
