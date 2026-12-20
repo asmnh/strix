@@ -2,7 +2,6 @@ import { useState } from "react";
 import { History, ChevronRight, Terminal } from "lucide-react";
 import type { RunListEntry, RunsPayload, RunSeverityCounts } from "@/data/serverSource";
 import { runTitle } from "@/lib/target-utils";
-import { trackCta } from "@/lib/cta";
 import EmailVerifyInline from "@/components/EmailVerifyInline";
 
 /**
@@ -108,7 +107,6 @@ export default function PastRunsView({
         ) : (
           <button
             onClick={() => {
-              trackCta("history_unlock", "past_runs");
               setShowVerify(true);
             }}
             className="mt-4 cursor-pointer rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black transition-opacity hover:opacity-90"

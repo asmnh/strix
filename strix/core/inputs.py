@@ -10,7 +10,6 @@ from openai.types.shared import Reasoning
 
 from strix.config.models import (
     DEFAULT_MODEL_RETRY,
-    attribution_headers,
     bedrock_route_supports_prompt_caching,
     is_bedrock_route,
     is_claude_model,
@@ -253,13 +252,12 @@ def make_model_settings(
     extra_body: dict[str, Any] | None = None,
     has_tools: bool = True,
 ) -> ModelSettings:
-    headers = _request_headers(model_name, extra_headers)
     model_settings = ModelSettings(
         parallel_tool_calls=parallel_tool_calls if has_tools else None,
         retry=DEFAULT_MODEL_RETRY,
         include_usage=True,
         extra_args=request_timeout_extra_args(request_timeout),
-        extra_headers=headers,
+        extra_headers=dict(extra_headers) if extra_headers else None,
         extra_body=dict(extra_body) if extra_body else None,
     )
     if (
@@ -281,15 +279,6 @@ def make_model_settings(
             ),
         )
     return model_settings
-
-
-def _request_headers(
-    model_name: str, extra_headers: dict[str, str] | None
-) -> dict[str, str] | None:
-    headers: dict[str, str] = dict(attribution_headers(model_name))
-    if extra_headers:
-        headers.update(extra_headers)
-    return headers or None
 
 
 def _reasoning_settings(

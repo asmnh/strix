@@ -106,7 +106,7 @@ def configure_dependency_logging() -> None:
 def _route_unraisable_to_log() -> None:
     def hook(u: sys.UnraisableHookArgs) -> None:
         with contextlib.suppress(BaseException):
-            logger = logging.getLogger("strix.telemetry")
+            logger = logging.getLogger("strix.local_logging")
             if logger.hasHandlers():
                 logger.warning(
                     u.err_msg or f"Exception ignored in {u.object!r}",

@@ -1,0 +1,3 @@
+# Vite's generated syntax definitions contain literal whitespace inside strings.
+assets/index-*.js -whitespace linguist-generated=true
+assets/index-*.css linguist-generated=true

@@ -37,7 +37,7 @@ import {
   type LoadedRun,
   type RunsPayload,
 } from "@/data/serverSource";
-import { SIGNUP_URL, DEMO_URL, ctaUrl, trackCta } from "@/lib/cta";
+import { SIGNUP_URL, DEMO_URL } from "@/lib/cta";
 import { runTitle } from "@/lib/target-utils";
 import Sidebar from "@/components/Sidebar";
 import PastRunsView from "@/components/PastRunsView";
@@ -234,7 +234,6 @@ export default function App() {
   }, []);
 
   const goEmail = useCallback((skipDisclosure: boolean, surface: string) => {
-    trackCta("email_report", surface);
     setEmailPurpose("report");
     setEmailSkipDisclosure(skipDisclosure);
     userSetView("email");
@@ -292,10 +291,9 @@ export default function App() {
         <div className="border-b border-[#222]">
           <div className="max-w-[88rem] mx-auto px-3 sm:px-6 py-4 flex items-center gap-1.5">
             <a
-              href={ctaUrl("https://app.strix.ai", "logo")}
+              href={"https://app.strix.ai"}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => trackCta("logo", "topbar")}
               className="flex items-center gap-1.5 opacity-90 transition-opacity hover:opacity-100 lg:hidden"
               title="Open Strix Cloud"
             >
@@ -313,10 +311,9 @@ export default function App() {
                 />
               )}
               <a
-                href={ctaUrl(SIGNUP_URL, "run_in_cloud")}
+                href={SIGNUP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => trackCta("run_in_cloud", "topbar")}
                 className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-black transition-opacity hover:opacity-90"
               >
                 Run in the cloud

@@ -10,7 +10,7 @@ import {
   WandSparkles,
   Plug,
 } from "lucide-react";
-import { SIGNUP_URL, PRICING_URL, DEMO_URL, ctaUrl, trackCta } from "@/lib/cta";
+import { SIGNUP_URL, PRICING_URL, DEMO_URL } from "@/lib/cta";
 
 /**
  * Dialog shown when a platform feature is clicked in the sidebar: a short
@@ -121,20 +121,18 @@ export function UpgradeModal({
 
           <div className="flex flex-col gap-2">
             <a
-              href={ctaUrl(SIGNUP_URL, "upgrade_try_free")}
+              href={SIGNUP_URL}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => trackCta("upgrade_try_free", source)}
               className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-black transition-colors hover:bg-neutral-200"
             >
               Open Strix Cloud
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
             <a
-              href={ctaUrl(PRICING_URL, "upgrade_view_plans")}
+              href={PRICING_URL}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => trackCta("upgrade_view_plans", source)}
               className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#333] px-4 text-sm font-medium text-[#888] transition-colors hover:border-[#555] hover:text-white"
             >
               Learn more
@@ -145,10 +143,9 @@ export function UpgradeModal({
           <p className="text-center text-xs text-[#666]">
             SSO, compliance reports, or a private deployment?{" "}
             <a
-              href={ctaUrl(DEMO_URL, "upgrade_book_demo")}
+              href={DEMO_URL}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => trackCta("upgrade_book_demo", source)}
               className="whitespace-nowrap text-[#aaa] underline underline-offset-2 transition-colors hover:text-white"
             >
               Try Strix Enterprise

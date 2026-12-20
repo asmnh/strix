@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Loader2, AlertCircle } from "lucide-react";
 import { otpStart, otpVerify } from "@/data/serverSource";
-import { track } from "@/lib/cta";
 
 /**
  * Compact inline email -> 6-digit-code verify flow. Unlike EmailReportView this
@@ -41,7 +40,6 @@ export default function EmailVerifyInline({ onVerified }: { onVerified: () => vo
     }
     const domain = value.slice(value.lastIndexOf("@") + 1).toLowerCase();
     if (COMMON_FREE_DOMAINS.has(domain)) {
-      track("work_email_required");
       setError(OTP_START_ERRORS.work_email_required);
       return;
     }
@@ -50,11 +48,9 @@ export default function EmailVerifyInline({ onVerified }: { onVerified: () => vo
     const result = await otpStart(value);
     setBusy(false);
     if (result.ok) {
-      track("email_submitted", { purpose: "verify" });
       setNotice(`We sent a 6-digit code to ${value}.`);
       setStep("code");
     } else {
-      if (result.error === "work_email_required") track("work_email_required");
       setError(OTP_START_ERRORS[result.error] ?? "Could not send a code. Try again.");
     }
   };
@@ -73,7 +69,6 @@ export default function EmailVerifyInline({ onVerified }: { onVerified: () => vo
       setError("That code did not match. Check it and try again.");
       return;
     }
-    track("email_verified", { purpose: "verify" });
     onVerified();
   };
 

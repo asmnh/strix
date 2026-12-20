@@ -144,10 +144,6 @@ def test_connect_docker_surfaces_the_root_cause(
 def test_check_docker_connection_prints_endpoint_and_error_then_exits(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    reported: list[tuple[str, type | None]] = []
-    monkeypatch.setattr(
-        cli_utils, "report_error", lambda name, exc=None: reported.append((name, type(exc)))
-    )
     error = DockerConnectionError(
         DockerEndpoint(None, "default socket"), _sdk_error(PermissionError(13, "Permission denied"))
     )
@@ -162,7 +158,6 @@ def test_check_docker_connection_prints_endpoint_and_error_then_exits(
 
     out = capsys.readouterr().out
     assert exit_info.value.code == 1
-    assert reported == [("docker_unavailable", PermissionError)]
     assert "DOCKER NOT AVAILABLE" in out
     assert "Cannot connect to Docker at default socket." in out
     assert "PermissionError: [Errno 13] Permission denied" in out
