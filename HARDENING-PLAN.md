@@ -140,7 +140,7 @@ Review viewer authorization, proxy connectivity, local account removal, Git, MCP
 
 ## Phase 5 — Local builds and supply-chain maintenance
 
-**Delivered subset.** Python and UI controls only (5A and 5B). The sandbox retains rolling downloads and the Phase 4 CA checks. Further image packaging and bootstrap steps were rolled back. See [artifact requirements](docs/README.md#local-builds-and-updates).
+**Delivered subset.** Python and UI controls (5A and 5B), plus [local controller packaging](supply_chain/docker-bake.hcl). The sandbox retains rolling downloads and the Phase 4 CA checks. The extra sandbox build requirements and registry bootstrap remain rolled back. See [artifact requirements](docs/README.md#local-builds-and-updates).
 
 **D11. Medium, split by artifact family.** Keep all build, packaging and verification steps local. Never run unreviewed upstream workflows locally as a substitute for disabling hosted Actions.
 

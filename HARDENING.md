@@ -6,7 +6,7 @@
 
 [Operator manual](docs/README.md) · [Quickstart](docs/quickstart.mdx) · [Review, advisories and evidence](HARDENING-REVIEW.md)
 
-Phases 1–4 and 5A/5B are present. The original sandbox build remains, including its Phase 4 CA controls and rolling input risk. The package and registry bootstrap changes were rolled back. V1–V3 and V8 passed within the disconnected fixture scope. V4–V7 were skipped. Additional enforcement and a full application rehearsal were dropped.
+Phases 1–4 and 5A/5B are present. The original sandbox build remains, including its Phase 4 CA controls and rolling input risk. The [local controller packaging](supply_chain/docker-bake.hcl) was restored from Git. The registry bootstrap remains removed. V1–V3 and V8 passed within the disconnected fixture scope. V4–V7 were skipped. Additional enforcement and a full application rehearsal were dropped.
 
 ## Objective
 

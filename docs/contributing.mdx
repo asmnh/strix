@@ -48,7 +48,7 @@ Skills are specialized knowledge packages that enhance agent capabilities. They 
 
 The viewer source is under `strix/interface/viewer/frontend`. Commit reviewed changes to the corresponding `strix/interface/viewer/static` output. The checked-in app serves static files through Python.
 
-An editable install skips the sidecar hook. Running the source TUI needs a local Go toolchain and modules. Platform wheels include the matching `strix/bin/strix-tui`. The hook either checks a prebuilt sidecar using `STRIX_TUI_SHA256` or compiles from local Go inputs offline. The separate wheel recipe requires five pinned build wheels, the prebuilt sidecar digest and `SOURCE_DATE_EPOCH`. Those inputs do not supply a controller base or sandbox.
+An editable install skips the sidecar hook. Running the source TUI needs a local Go toolchain and modules. Platform wheels include the matching `strix/bin/strix-tui`. The hook either checks a prebuilt sidecar using `STRIX_TUI_SHA256` or compiles from local Go inputs offline. From the repository root, `docker buildx bake -f supply_chain/docker-bake.hcl` builds the UI, checks the viewer output and platform sidecar digest, packages the wheel and loads the controller and network images locally. The sandbox remains separate.
 
 ## Reporting issues
 

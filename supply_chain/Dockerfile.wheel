@@ -1,15 +1,30 @@
-# Build from a clean source archive plus five pinned wheels and a reviewed TUI.
+# Bake supplies the two locally built UI outputs. Only the download step needs PyPI.
+# Empty stages stop an absent Bake context from becoming an implicit registry lookup.
+FROM scratch AS local_viewer
+FROM scratch AS local_tui
 FROM python:3.13.12-slim-bookworm@sha256:a58daefb915e1e03ad48f3ca4df8832065412c5c35cacb9d39f4229184de12b6 AS builder
 WORKDIR /src
-COPY wheels/ /wheels/
 COPY supply_chain/build-requirements.txt .
+RUN python -m pip --disable-pip-version-check download --only-binary=:all: --no-deps --require-hashes -r build-requirements.txt -d /wheels
 RUN --network=none python -m pip install --no-index --no-cache-dir --no-deps --only-binary=:all: --require-hashes --find-links=/wheels -r build-requirements.txt && python -m pip check
 COPY pyproject.toml README.md LICENSE ./
 COPY scripts/tui_sidecar_hook.py scripts/
 COPY strix/ strix/
-COPY build/sidecar/strix-tui build/sidecar/
-ARG STRIX_TUI_SHA256
+COPY --from=local_viewer /index.html /logo.png /viewer/
+COPY --from=local_viewer /assets/ /viewer/assets/
+RUN --network=none diff -qr --exclude=.gitattributes strix/interface/viewer/static /viewer
+COPY --from=local_tui /strix-tui build/sidecar/
+ARG TARGETARCH
 ARG SOURCE_DATE_EPOCH
-RUN --network=none test -n "$STRIX_TUI_SHA256" && test -n "$SOURCE_DATE_EPOCH" && python -m hatchling build -t wheel
+# Bind each platform wheel to its expected locally compiled sidecar.
+RUN --network=none set -eu; \
+    case "$TARGETARCH" in \
+        arm64) STRIX_TUI_SHA256=7c9801f57a45843b237a98a6d21947c494f75a05a737cad64565893c9a097ab4 ;; \
+        amd64) STRIX_TUI_SHA256=31b86175502d45fec04a1cda7a303b24f6e25a2d1ae9fc8074cf4a8badee9514 ;; \
+        *) exit 1 ;; \
+    esac; \
+    export STRIX_TUI_SHA256; \
+    test -n "$SOURCE_DATE_EPOCH"; \
+    python -m hatchling build -t wheel && cd dist && sha256sum *.whl > SHA256SUMS
 FROM scratch
 COPY --from=builder /src/dist/ /

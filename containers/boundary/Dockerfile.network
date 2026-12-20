@@ -1,5 +1,4 @@
 # Use the same reviewed, locally cached DinD base as the controller CLI.
-ARG DIND_IMAGE
-FROM ${DIND_IMAGE}
+FROM docker:29.4.0-dind@sha256:a6dd5322747a95cd8e3207bd8d415a8fd20ec34e9c00f06dc019cbd912013489
 COPY network.sh /opt/strix-boundary/network.sh
 ENTRYPOINT ["/bin/sh", "/opt/strix-boundary/network.sh"]

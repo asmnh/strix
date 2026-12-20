@@ -1,6 +1,6 @@
 # Phase 1A — Dedicated Docker boundary
 
-See the [tested quickstart](../../docs/README.md#quickstart) for the disposable lifecycle. A successful check can leave the privileged daemon running until explicit teardown.
+See the [quickstart](../../docs/README.md#quickstart) for the disposable lifecycle. A successful check can leave the privileged daemon running until explicit teardown.
 
 This page covers the base manifest alone. See [Phase 1B storage](STORAGE.md) for persistent state and explicit host binds and [Phase 1C networking](NETWORK.md) for optional filtered egress, the viewer and the host gateway exception.
 
@@ -25,8 +25,8 @@ Shared loopback is deliberate. The current [port mapping](../../strix/runtime/do
 
 - [compose.yaml](compose.yaml) has no build steps, forces `pull_policy: never` on both services and requires two explicitly selected local images. Use a unique Compose project for each independent environment. The project name scopes the volumes and supplies the expected daemon label. Do not reuse stale volumes from another environment.
 - `STRIX_DIND_IMAGE` must identify a reviewed, locally available Docker 29 DinD image for the actual guest architecture. Verify the [CLI image's Docker group](https://github.com/docker-library/docker/blob/master/29/cli/Dockerfile) and the [DinD image layout](https://github.com/docker-library/docker/blob/master/29/dind/Dockerfile) against that exact image. The manifest invokes the daemon binary directly with a single Unix listener. The [stock entrypoint](https://github.com/docker-library/docker/blob/master/29/dind/dockerd-entrypoint.sh) can also add TCP listeners. Direct startup and storage-driver compatibility need a live check.
-- `STRIX_CONTROLLER_IMAGE` must identify the local result of [Dockerfile.controller](Dockerfile.controller). Its build context is this directory only. `DIND_IMAGE` is the same reviewed local Docker image. `CONTROLLER_BASE` must already contain Python 3, the reviewed controller package from this branch and its Docker SDK, installed for the non-root user and visible in Python isolated mode. For Git acquisition verify Git, the HTTPS transport, system CA roots and an SSH client in the final controller as UID 65532. The [fixture check](../../HARDENING-REVIEW.md) covered a local clone only. The wrapper copies the CLI, inference marker and check file. It installs no packages. The [context filter](.dockerignore) excludes everything else.
-- Before a build, verify both base images locally and use a local-only builder with registry access disabled. Compose's pull policy applies to service startup, not Dockerfile base resolution. Check inherited volumes, labels, environment, CLI configuration and entry points. Reject unexpected attachments and inherited credentials. Record IDs privately. No images or caches should be published.
+- `STRIX_CONTROLLER_IMAGE` selects the local [controller wrapper](Dockerfile.controller). The [Bake configuration](../../supply_chain/docker-bake.hcl) supplies the packaged base from this checkout, including the reviewed wheel and its locked runtime dependencies. The wrapper adds the Docker CLI, inference marker and preflight. The controller and network wrappers pin the same Docker 29.4.0 DinD input.
+- Use a local builder. Initial acquisition can access registries and dependency sources. Compose's pull policy applies to service startup, not Dockerfile base resolution. Check inherited volumes, labels, environment, CLI configuration and entry points. Reject unexpected attachments and inherited credentials. Record IDs privately. No images or caches should be published.
 
 ## How failure is handled
 

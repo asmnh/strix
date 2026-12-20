@@ -1,17 +1,25 @@
 ---
 title: "Quickstart"
-description: "Verify the dedicated Docker boundary with existing local images"
+description: "Verify the dedicated Docker boundary after a local controller build"
 ---
 
 {/* Extracted from the Quickstart section of docs/README.md. Keep the shared steps identical. */}
 
-Use this check on macOS with OrbStack and Docker Compose v2. It starts a **privileged**, disconnected Docker daemon and a non-root identity check, then removes both in step 4. It needs no model, sandbox image, target, key or home-directory mount. Use a disposable project name. Do not use this profile for hostile workloads.
+From a clean checkout on macOS, use a local OrbStack builder with Docker Buildx and Compose v2. The build downloads pinned bases and dependencies. The check starts a **privileged**, disconnected Docker daemon and a non-root identity check, then removes both in step 4. No model, sandbox image, target or key is needed. Use a clean shell and a disposable project name.
 
-1. From a reviewed checkout, select two **existing local** images. Export `STRIX_DIND_IMAGE` to the reviewed Docker 29 DinD image and `STRIX_CONTROLLER_IMAGE` to the matching controller wrapper. The wrapper requires a separately supplied packaged base. A fresh clone alone is insufficient. Use a clean shell without inherited Compose overrides.
-2. Inspect the inputs and render the base manifest. Stop if the IDs differ from your private record, the project name is in use, or you see a host bind, published port or external network.
+1. Build the controller from the repository root. Bake supplies the controller base automatically. The default build also produces the network image and a wheel. Use a different `BUILD_TAG` to keep a previous candidate.
 
 ```sh
-docker context show
+export BUILD_TAG=candidate
+docker --context orbstack buildx bake -f supply_chain/docker-bake.hcl
+```
+
+2. For the disconnected check, make the matching DinD image available to Compose. Verify the image IDs and rendered manifest. Stop if the project name is in use or the base profile has a host bind, published port or external network.
+
+```sh
+export STRIX_DIND_IMAGE=docker:29.4.0-dind@sha256:a6dd5322747a95cd8e3207bd8d415a8fd20ec34e9c00f06dc019cbd912013489
+export STRIX_CONTROLLER_IMAGE="strix-controller:$BUILD_TAG"
+docker --context orbstack pull "$STRIX_DIND_IMAGE"
 docker --context orbstack image inspect --format '{{.Id}}' \
   "${STRIX_DIND_IMAGE:?select the reviewed local daemon}" \
   "${STRIX_CONTROLLER_IMAGE:?select the reviewed local controller}"

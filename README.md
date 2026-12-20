@@ -19,7 +19,7 @@ The CLI, TUI, browser viewer, proxy, web search, remote Git, MCP and skills stay
 Read the [roadmap](HARDENING.md), [implementation plan](HARDENING-PLAN.md) and [Phase 0 baseline](HARDENING-BASELINE.md) for the decisions, current behavior and remaining checks.
 
 > [!IMPORTANT]
-> **Compose starts a preflight only.** The controller needs an existing packaged base. The sandbox still uses its separate local build and CA approval. The [verification record](HARDENING-REVIEW.md) covers disposable containers. Full application startup and connected traffic remain unverified.
+> **Compose starts a preflight only.** The [local build](docs/README.md#quickstart) supplies its own controller base. The sandbox still uses its separate local build and CA approval. The [verification record](HARDENING-REVIEW.md) covers disposable containers. Full application startup and connected traffic remain unverified.
 
 ---
 
@@ -57,7 +57,7 @@ Strix is an autonomous security assessment tool. Its agents can execute code and
 
 This fork has no public installer, automatic version check or self-update. Use a reviewed local build and provision the sandbox image in the selected daemon before use. The default `STRIX_IMAGE` is `strix-sandbox:dev`, matching the local build helper. Docker now requires a [local image and CA approval record](HARDENING-PHASE-4.md#4a-local-proxy-certificate). A tag can select an image, but only the approved full local ID can be used. Keep the image, its private key and cache local.
 
-Only Phase 5A and 5B remain. Python and UI inputs have locks. The sandbox still uses rolling downloads. See [local builds and updates](docs/README.md#local-builds-and-updates) for the developer sync limitation and artifact requirements.
+Build the controller, network image and wheel from a clean checkout with `docker buildx bake -f supply_chain/docker-bake.hcl` on a local Docker builder. The [quickstart](docs/quickstart.mdx) covers OrbStack and the disconnected check. Python and UI inputs are locked. The sandbox build remains separate and uses rolling downloads.
 
 This fork removes Strix platform accounts, billing, source uploads, report email and feedback. [Local history](HARDENING-PHASE-2.md#2c-local-services) uses the viewer session. Model-provider authentication is separate.
 

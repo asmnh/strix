@@ -2,17 +2,25 @@
 
 This fork is for local work on projects you control. Use the [quickstart](quickstart.mdx) to verify Docker selection, the [review](../HARDENING-REVIEW.md) to understand the evidence and the [CLI reference](usage/cli.mdx) for application options. These pages describe the checked-in fork. Upstream packages, examples and hosted documentation can have different defaults.
 
-**What is ready.** The Compose files start a boundary check. They contain no application launcher. The sandbox has its own build helper. There is no single command here that supplies a controller base, builds both images, provisions nested Docker and starts a session. The disconnected check below was exercised with a local controller fixture. The full application path remains unverified.
+**What is ready.** Docker Buildx Bake assembles the controller locally from this checkout. The sandbox retains its separate build helper. Compose runs the preflight only. Its disconnected lifecycle was exercised with an earlier fixture. The restored build plan has been rendered, without a new image build or application run.
 
 ## Quickstart
 
-Use this check on macOS with OrbStack and Docker Compose v2. It starts a **privileged**, disconnected Docker daemon and a non-root identity check, then removes both in step 4. It needs no model, sandbox image, target, key or home-directory mount. Use a disposable project name. Do not use this profile for hostile workloads.
+From a clean checkout on macOS, use a local OrbStack builder with Docker Buildx and Compose v2. The build downloads pinned bases and dependencies. The check starts a **privileged**, disconnected Docker daemon and a non-root identity check, then removes both in step 4. No model, sandbox image, target or key is needed. Use a clean shell and a disposable project name.
 
-1. From a reviewed checkout, select two **existing local** images. Export `STRIX_DIND_IMAGE` to the reviewed Docker 29 DinD image and `STRIX_CONTROLLER_IMAGE` to the matching controller wrapper. The wrapper requires a separately supplied packaged base. A fresh clone alone is insufficient. Use a clean shell without inherited Compose overrides.
-2. Inspect the inputs and render the base manifest. Stop if the IDs differ from your private record, the project name is in use, or you see a host bind, published port or external network.
+1. Build the controller from the repository root. Bake supplies the controller base automatically. The default build also produces the network image and a wheel. Use a different `BUILD_TAG` to keep a previous candidate.
 
 ```sh
-docker context show
+export BUILD_TAG=candidate
+docker --context orbstack buildx bake -f supply_chain/docker-bake.hcl
+```
+
+2. For the disconnected check, make the matching DinD image available to Compose. Verify the image IDs and rendered manifest. Stop if the project name is in use or the base profile has a host bind, published port or external network.
+
+```sh
+export STRIX_DIND_IMAGE=docker:29.4.0-dind@sha256:a6dd5322747a95cd8e3207bd8d415a8fd20ec34e9c00f06dc019cbd912013489
+export STRIX_CONTROLLER_IMAGE="strix-controller:$BUILD_TAG"
+docker --context orbstack pull "$STRIX_DIND_IMAGE"
 docker --context orbstack image inspect --format '{{.Id}}' \
   "${STRIX_DIND_IMAGE:?select the reviewed local daemon}" \
   "${STRIX_CONTROLLER_IMAGE:?select the reviewed local controller}"
@@ -50,13 +58,15 @@ docker --context orbstack compose --env-file /dev/null -p "$project" -f "$manife
 
 ## Local builds and updates
 
+Run the [quickstart build](#quickstart) from a clean tree. The default outputs are `strix-controller:candidate`, `strix-network:candidate` and the wheel with `SHA256SUMS` under `build/candidate/`. The package stage stays internal. To build just the controller and its inputs, append `controller` to the Bake command. No sandbox or application process starts during packaging.
+
 **Start with an inventory.** Record revision, architecture, tool versions, source digests, lock hashes and resulting local image IDs. Use clean local build contexts, no unrelated secrets or workstation configuration. The 14-day routine delay is a review policy. It is only partly enforced. Check age at promotion and decide security exceptions manually. Keep a previous approved set and compatible state backup. GitHub Actions remains disabled on the fork. Recheck that setting on a new fork.
 
 | Component | Current input contract |
 | --- | --- |
-| Python | Python 3.12 or newer, [uv.lock](../uv.lock), two-week resolution cutoff and pinned Hatchling. [Wheel recipe](../supply_chain/Dockerfile.wheel) expects a clean context, the five [build wheels](../supply_chain/build-requirements.txt), packaged viewer assets, a reviewed platform sidecar, `STRIX_TUI_SHA256` and `SOURCE_DATE_EPOCH`. Runtime and developer dependencies are separate. |
+| Python | Python 3.12 or newer, [uv.lock](../uv.lock), two-week resolution cutoff and pinned Hatchling. The [wheel recipe](../supply_chain/Dockerfile.wheel) downloads the five [hash-verified build wheels](../supply_chain/build-requirements.txt) and checks the rebuilt viewer and platform TUI digest. Bake supplies `SOURCE_DATE_EPOCH`. |
 | Viewer and TUI | [Viewer](../supply_chain/Dockerfile.viewer) uses the frontend directory, npm lock and disabled install scripts. [TUI](../supply_chain/Dockerfile.tui) uses the Go module directory and checksums. Both recipes acquire dependencies before disconnected compilation. The static viewer is checked in. Rebuild and review generated files together with changes to source or locks. |
-| Controller | [Dockerfile.controller](../containers/boundary/Dockerfile.controller) uses the boundary directory and local `DIND_IMAGE` and `CONTROLLER_BASE` inputs. Supply an already packaged base with isolated-mode Python, Docker SDK, reviewed application and matching UI assets. Check Git, HTTPS helper, trusted roots and SSH client separately. The wrapper adds the CLI, inference marker and preflight. Compose selects the resulting local image by `STRIX_CONTROLLER_IMAGE`. |
+| Controller | [Bake](../supply_chain/docker-bake.hcl) passes the wheel to the [package stage](../supply_chain/Dockerfile.package) and supplies that result directly to the [controller wrapper](../containers/boundary/Dockerfile.controller). No separate Strix base image is needed. The package checks Python dependencies and Git. Verify SSH, HTTPS transport and CA roots if needed. |
 | Sandbox | [scripts/docker.sh](../scripts/docker.sh) remains the original style of single sandbox build. It requires the non-secret `STRIX_CA_BUILDER` alias and accepts an optional tag, default `dev`. It uses the selected Docker engine and the repository root as context. The [Dockerfile](../containers/Dockerfile) still downloads rolling components. Keep the image, CA key and caches local. No separate pre-CA base or bootstrap script is required. |
 | Dedicated engine | An image in the outer engine is absent from a new inner engine unless explicitly provisioned there. `STRIX_IMAGE` defaults to `strix-sandbox:dev`. Startup fails on a missing local image. Never substitute a public image or approve a tag alone. |
 

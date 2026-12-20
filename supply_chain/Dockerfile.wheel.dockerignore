@@ -1,0 +1,12 @@
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!supply_chain/build-requirements.txt
+!scripts/tui_sidecar_hook.py
+!strix/**/*.py
+!strix/**/*.md
+!strix/**/*.jinja
+!strix/**/.gitkeep
+!strix/interface/viewer/static/**
+strix/interface/viewer/frontend/**

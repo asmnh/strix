@@ -11,7 +11,7 @@ Use a fresh project for verification. Keep the real environment file outside the
 | Setting | Meaning |
 | --- | --- |
 | `STRIX_DIND_IMAGE`, `STRIX_CONTROLLER_IMAGE` | Same local inputs as [Phase 1A](README.md#local-input-contract). Rebuild the controller base with the network changes. |
-| `STRIX_NETWORK_IMAGE` | Local result of [Dockerfile.network](Dockerfile.network) with this directory as context and the same reviewed DinD image as `DIND_IMAGE`. No package install. |
+| `STRIX_NETWORK_IMAGE` | Local `strix-network:candidate` from the [Bake configuration](../../supply_chain/docker-bake.hcl). Its [wrapper](Dockerfile.network) pins the same DinD base as the controller CLI. |
 | `STRIX_GATEWAY_IPV4` | Required IPv4 address for the accepted Mac gateway. Confirm it independently using `getent ahostsv4 host.docker.internal` on a disposable outer bridge. A mismatch stops the daemon. |
 | `STRIX_RESOLVER_IPV4` | Required, distinct, trusted IPv4 DNS server reachable from the nested bridge. Confirm against local OrbStack configuration. The outer container's loopback stub is unsuitable as this value. |
 | `STRIX_CONTROLLER_TCP` | Space-separated numeric IPv4 and TCP port pairs, such as `192.0.2.10:8443 192.0.2.11:9443`. Empty by default. This also covers the daemon and other processes in its namespace. |
@@ -19,7 +19,7 @@ Use a fresh project for verification. Keep the real environment file outside the
 | `STRIX_DENY_CIDRS` | Additional space-separated IPv4 prefixes, especially publicly numbered internal or VPN routes. Exact service grants and the accepted gateway take precedence. Review when network or VPN routes change. |
 | `STRIX_VIEWER_PORT` | Default 18983. Use a free TCP port from 1024 through 65535, excluding 48080. Only one viewer at that port per environment. |
 
-Build locally with reviewed inputs already present, no registry access and no published caches. Resolve the base manifest, storage and optional bind overlays first, then the network overlay last. Inspect the result with Compose `config`. Require one outer bridge, the existing private socket, no host network and exactly one published port on `127.0.0.1`. Recreate both outer services after changes. Never edit the machine-wide firewall, reuse a network namespace across profiles or run [network.sh](network.sh) on the host.
+Build locally with reviewed inputs. Initial acquisition requires network access. Keep caches private. Resolve the base manifest, storage and optional bind overlays first, then the network overlay last. Inspect the result with Compose `config`. Require one outer bridge, the existing private socket, no host network and exactly one published port on `127.0.0.1`. Recreate both outer services after changes. Never edit the machine-wide firewall, reuse a network namespace across profiles or run [network.sh](network.sh) on the host.
 
 ## Enforcement and scope
 
