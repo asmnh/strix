@@ -4,7 +4,7 @@ description: Security-test a REST, GraphQL, or gRPC API with Strix — autonomou
 license: Apache-2.0
 metadata:
   author: usestrix
-  homepage: https://docs.strix.ai
+  homepage: https://github.com/asmnh/strix/tree/main/skills
 ---
 
 # Security-test an API

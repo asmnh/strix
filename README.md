@@ -132,7 +132,7 @@ strix -t https://github.com/org/app -t https://your-app.com
 strix --target-list ./targets.txt
 ```
 
-See the [CLI reference](https://docs.strix.ai/usage/cli) for every option, including scan modes, diff scope, instruction files, and budgets.
+See the [CLI reference](docs/usage/cli.mdx) for every option, including scan modes, diff scope, instruction files, and budgets.
 
 ### Headless Mode
 
@@ -166,7 +166,7 @@ Strix can connect to Model Context Protocol (MCP) servers you list and expose th
 ]
 ```
 
-Each server's tools are namespaced by `name`, for example `github_list_issues`. See the [MCP documentation](https://docs.strix.ai/integrations/mcp) for the full schema, tool filtering, and `stdio` servers.
+Each server's tools are namespaced by `name`, for example `github_list_issues`. See the [MCP documentation](docs/integrations/mcp.mdx) for the full schema, tool filtering, and `stdio` servers.
 
 ## Documentation
 
@@ -174,7 +174,7 @@ Use the [local documentation](docs/) for this fork.
 
 ## Contributing
 
-We welcome contributions of code, docs, and new skills - check out our [Contributing Guide](https://docs.strix.ai/contributing) to get started or open a [pull request](https://github.com/usestrix/strix/pulls)/[issue](https://github.com/usestrix/strix/issues).
+For this fork, see the [contributing guide](CONTRIBUTING.md) and [pull requests](https://github.com/asmnh/strix/pulls).
 
 ## Acknowledgements
 

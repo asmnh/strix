@@ -15,7 +15,7 @@ Strix are autonomous AI agents that act like real hackers—they run your code d
 
 <CardGroup cols={2}>
   <Card title="Quick Start" icon="rocket" href="/quickstart">
-    Install and run your first scan in minutes.
+    Review fork defaults and CLI examples.
   </Card>
   <Card title="CLI Reference" icon="terminal" href="/usage/cli">
     Learn all command-line options.
@@ -77,11 +77,10 @@ Strix uses a graph of specialized agents for comprehensive security testing:
 
 ## Quick Example
 
+These examples assume this fork is already installed. See the [quickstart](/quickstart).
+
 <CodeGroup>
 ```bash Vercel AI Gateway
-# Install
-curl -sSL https://strix.ai/install | bash
-
 # Configure
 export STRIX_LLM="vercel_ai_gateway/zai/glm-5.3"
 export LLM_API_KEY="your-api-key"
@@ -91,9 +90,6 @@ strix --target ./your-app
 ```
 
 ```bash OpenRouter
-# Install
-curl -sSL https://strix.ai/install | bash
-
 # Configure
 export STRIX_LLM="openrouter/z-ai/glm-5.3"
 export LLM_API_KEY="your-api-key"
@@ -109,8 +105,8 @@ strix --target ./your-app
   <Card title="Discord" icon="discord" href="https://discord.gg/strix-ai">
     Join the community for help and discussion.
   </Card>
-  <Card title="GitHub" icon="github" href="https://github.com/usestrix/strix">
-    Star the repo and contribute.
+  <Card title="GitHub" icon="github" href="https://github.com/asmnh/strix">
+    Browse this fork's source and documentation.
   </Card>
 </CardGroup>
 

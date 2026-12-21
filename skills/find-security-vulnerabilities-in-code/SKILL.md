@@ -4,7 +4,7 @@ description: Find security vulnerabilities in a codebase or repository with Stri
 license: Apache-2.0
 metadata:
   author: usestrix
-  homepage: https://docs.strix.ai
+  homepage: https://github.com/asmnh/strix/tree/main/skills
 ---
 
 # Find security vulnerabilities in code

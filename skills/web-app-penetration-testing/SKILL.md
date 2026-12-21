@@ -4,7 +4,7 @@ description: Pentest a web app or website end to end — black-box testing of a 
 license: Apache-2.0
 metadata:
   author: usestrix
-  homepage: https://docs.strix.ai
+  homepage: https://github.com/asmnh/strix/tree/main/skills
 ---
 
 # Pentest a web application

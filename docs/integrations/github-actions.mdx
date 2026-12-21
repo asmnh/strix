@@ -3,7 +3,7 @@ title: "GitHub Actions"
 description: "Run Strix security scans on every pull request"
 ---
 
-Integrate Strix into your GitHub workflow to catch vulnerabilities before they reach production.
+GitHub Actions is disabled for this fork. This reference example assumes the runner already has the fork's CLI. The stock hosted runner does not include it.
 
 ## Basic Workflow
 
@@ -20,9 +20,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Install Strix
-        run: curl -sSL https://strix.ai/install | bash
 
       - name: Run Security Scan
         env:

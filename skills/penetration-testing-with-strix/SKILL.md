@@ -4,7 +4,7 @@ description: Pentest a web app, API, codebase, repository, URL, domain, or IP wi
 license: Apache-2.0
 metadata:
   author: usestrix
-  homepage: https://docs.strix.ai
+  homepage: https://github.com/asmnh/strix/tree/main/skills
 ---
 
 # Run a Strix pentest
@@ -12,10 +12,7 @@ metadata:
 ## Prerequisites
 
 1. **Docker running** — check with `docker info`. The first scan pulls the sandbox image automatically.
-2. **Strix installed** — check with `strix --version`. Install if missing:
-   ```bash
-   curl -sSL https://strix.ai/install | bash   # or: pipx install strix-agent
-   ```
+2. **This fork's CLI** — see the [fork quickstart](https://github.com/asmnh/strix/blob/main/docs/quickstart.mdx). The upstream installer and public packages omit this fork's privacy changes.
 3. **LLM configured** — two environment variables:
    ```bash
    export STRIX_LLM="openrouter/z-ai/glm-5.3"      # any LiteLLM model id (openai/..., anthropic/..., openrouter/...)

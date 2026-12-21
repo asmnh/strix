@@ -4,12 +4,12 @@ description: Add security scanning to CI/CD with Strix — GitHub Actions, GitLa
 license: Apache-2.0
 metadata:
   author: usestrix
-  homepage: https://docs.strix.ai
+  homepage: https://github.com/asmnh/strix/tree/main/skills
 ---
 
 # Set up Strix in CI/CD
 
-This fork keeps GitHub Actions disabled. The following self-hosted examples are upstream reference material only.
+This fork keeps GitHub Actions disabled. These reference examples assume the runner already has the fork's CLI. The stock hosted runner does not include it.
 
 Run a diff-scoped Strix scan on every PR: only changed files are tested, `quick` mode keeps it fast, and exit code `2` fails the build when validated vulnerabilities are found.
 
@@ -30,9 +30,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # required for diff-scope resolution
-
-      - name: Install Strix
-        run: curl -sSL https://strix.ai/install | bash
 
       - name: Run Security Scan
         env:
@@ -76,10 +73,9 @@ Strix writes SARIF 2.1.0 to `strix_runs/<run>/findings.sarif`:
 
 ## Other CI systems
 
-Any pipeline works the same way — install, set the two env vars, run headless:
+The same prerequisite applies to other CI systems.
 
 ```bash
-curl -sSL https://strix.ai/install | bash
 # Resolve the PR's base branch robustly (use your CI's base-branch variable if it
 # has one, for example GitHub Actions: origin/${{ github.base_ref }}). Avoid piping the
 # git lookup into another command — a failed lookup would otherwise be masked.

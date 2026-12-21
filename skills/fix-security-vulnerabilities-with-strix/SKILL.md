@@ -4,7 +4,7 @@ description: Fix security vulnerabilities found by a Strix pentest — triage by
 license: Apache-2.0
 metadata:
   author: usestrix
-  homepage: https://docs.strix.ai
+  homepage: https://github.com/asmnh/strix/tree/main/skills
 ---
 
 # Fix Strix findings and verify

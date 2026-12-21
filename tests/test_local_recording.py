@@ -1,11 +1,16 @@
 """Regression checks for the local-only recording surface."""
 
+import os
 from pathlib import Path
 
 import pytest
 
 from strix.config.settings import Settings
 from strix.version import get_version
+
+
+def test_litellm_uses_bundled_pricing() -> None:
+    assert os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] == "True"
 
 
 def test_timing_is_independent_of_legacy_toggle(

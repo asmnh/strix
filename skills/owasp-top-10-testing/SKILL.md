@@ -4,7 +4,7 @@ description: Test an application against the OWASP Top 10 with Strix — autonom
 license: Apache-2.0
 metadata:
   author: usestrix
-  homepage: https://docs.strix.ai
+  homepage: https://github.com/asmnh/strix/tree/main/skills
 ---
 
 # Test against the OWASP Top 10
