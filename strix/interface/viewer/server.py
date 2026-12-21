@@ -313,7 +313,9 @@ def _make_handler(state: _ViewerState) -> type[BaseHTTPRequestHandler]:
                         pdf,
                     )
                 except Exception:  # noqa: BLE001 - do not disclose the SMTP exchange
-                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": "mail_failed"})
+                    # The relay may already have accepted the attachment before
+                    # the connection failed. Keep its password available here.
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {**result, "error": "mail_failed"})
                     return
             else:
                 result["pdf"] = base64.b64encode(pdf).decode("ascii")

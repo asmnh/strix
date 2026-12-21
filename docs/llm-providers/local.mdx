@@ -1,15 +1,15 @@
 ---
 title: "Local Models"
-description: "Run Strix with self-hosted LLMs for privacy and air-gapped testing"
+description: "Configure self-hosted inference and understand which connections can still leave your machine"
 ---
 
-Running Strix with local models allows for completely offline, privacy-first security assessments. Data never leaves your machine, making this ideal for sensitive internal networks or air-gapped environments.
+Model requests go to the configured endpoint. Running that endpoint on your machine can keep inference local. Strix can still download sandbox images, reach targets and contact Git, web search, MCP, SMTP and other configured services. For offline use, make dependencies available locally and enforce network restrictions separately.
 
 ## Privacy vs Performance
 
 | Feature | Local Models | Cloud Models (GPT-5/Claude 4.5) |
 |---------|--------------|--------------------------------|
-| **Privacy** | 🔒 Data stays local | Data sent to provider |
+| **Privacy** | Model requests go to your endpoint | Model requests go to the provider |
 | **Cost** | Free (hardware only) | Pay-per-token |
 | **Reasoning** | Lower (struggles with agents) | State-of-the-art |
 | **Setup** | Complex (GPU required) | Instant |

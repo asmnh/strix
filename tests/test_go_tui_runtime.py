@@ -145,6 +145,7 @@ def test_child_environment_excludes_credentials(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("AWS_WEB_IDENTITY_TOKEN_FILE", "/var/run/secrets/aws-token")
     monkeypatch.setenv("VERTEXAI_CREDENTIALS", '{"private_key":"secret"}')
     monkeypatch.setenv("STRIX_TUI_TOKEN", "stale-transport-token")
+    monkeypatch.setenv("STRIX_SMTP", '{"password":"mail-secret"}')
     monkeypatch.setenv("TERM", "xterm-256color")
 
     env = sidecar.child_environment()
@@ -157,6 +158,7 @@ def test_child_environment_excludes_credentials(monkeypatch: pytest.MonkeyPatch)
     assert "AWS_WEB_IDENTITY_TOKEN_FILE" not in env
     assert "VERTEXAI_CREDENTIALS" not in env
     assert "STRIX_TUI_TOKEN" not in env
+    assert "STRIX_SMTP" not in env
 
 
 def test_accept_authenticated_connection() -> None:

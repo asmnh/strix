@@ -77,6 +77,8 @@
         method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
       } : {});
       const data = await response.json();
+      if (url === "/api/mail/report" && response.status === 502 &&
+          data.error === "mail_failed" && data.password) return data;
       if (!response.ok) throw new Error(errors[data.error] || "Request failed. Check the viewer.");
       return data;
     }
@@ -92,7 +94,12 @@
         byId("password").textContent = data.password;
         byId("actions").hidden = true;
         byId("result").hidden = false;
-        byId("progress").textContent = mail ? "SMTP accepted the report. PDF password" : "PDF password";
+        if (data.error === "mail_failed") {
+          byId("progress").textContent =
+            "Delivery uncertain. Save this password and check the mailbox before retrying.";
+        } else {
+          byId("progress").textContent = mail ? "SMTP accepted the report. PDF password" : "PDF password";
+        }
         if (!mail) {
           const bytes = Uint8Array.from(atob(data.pdf), c => c.charCodeAt(0));
           const link = byId("retry");

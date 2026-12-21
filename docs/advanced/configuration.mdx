@@ -274,7 +274,7 @@ Email is off by default. Local PDF downloads work without mail settings. To enab
 - Set both `username` and `password` for SMTP authentication or omit both for a relay that accepts unauthenticated submissions. Use printable ASCII credentials with the built-in SMTP client.
 - Configuration validation happens locally. Invalid settings disable both mail actions. The viewer connects only on an explicit send. It never uses the upstream relay.
 
-You can also supply `STRIX_SMTP` as a JSON string in the environment. It replaces the entire saved mail configuration. A scan can persist environment settings, including credentials, in the active configuration file. Prefer an owner-only file over exporting secrets to child processes. For a separate viewer-only configuration, use `strix view --config /path/to/viewer.json`.
+You can also supply `STRIX_SMTP` as a JSON string in the environment. It overrides the entire saved mail configuration for that invocation. An empty value temporarily disables mail. The CLI keeps the override in memory, removes it from the environment before launching child processes and leaves saved SMTP settings unchanged. For a separate viewer-only configuration, use `strix view --config /path/to/viewer.json`. Keep files containing credentials private and outside shared workspaces.
 
 ## Example Setup
 

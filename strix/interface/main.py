@@ -16,6 +16,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from strix.config import codex, load_settings, persist_current
+from strix.config.loader import isolate_smtp_environment
 from strix.core.paths import RUNS_DIR_NAME, run_dir_for
 from strix.interface.cli_args import (
     FAIL_ON_SEVERITIES,
@@ -400,6 +401,7 @@ def _force_utf8_streams() -> None:
 
 
 def main() -> None:
+    isolate_smtp_environment()
     if sys.platform == "win32":
         _force_utf8_streams()
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())

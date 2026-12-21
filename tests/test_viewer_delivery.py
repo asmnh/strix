@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import smtplib
 import ssl
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,6 +14,7 @@ import pytest
 from pydantic import ValidationError
 
 from strix.config import loader
+from strix.interface.main import main
 from strix.interface.viewer.delivery import MailConfig, mail_config
 
 
@@ -72,6 +75,52 @@ def test_mail_environment_replaces_whole_connection(
     changed = mail_config()
     assert changed and changed.host == "other.example.net"
     assert changed.password is None and changed.username is None
+
+
+@pytest.mark.parametrize("value", ["", json.dumps({**_BASE, "host": "temporary.example.net"})])
+@patch.dict(os.environ, clear=True)
+def test_cli_isolates_mail_before_viewer_and_preserves_saved_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    path = tmp_path / "cli-config.json"
+    saved = {**_BASE, "username": "operator", "password": "saved-value"}
+    path.write_text(json.dumps({"env": {"STRIX_SMTP": saved}}), encoding="utf-8")
+    monkeypatch.setattr(loader, "_override", None)
+    monkeypatch.setattr(loader, "_cached", None)
+    monkeypatch.setattr(loader, "_smtp_override", None)
+    os.environ["STRIX_SMTP"] = value
+    monkeypatch.setattr(sys, "argv", ["strix", "view", "--config", str(path)])
+
+    def check_viewer(argv: list[str]) -> None:
+        assert "STRIX_SMTP" not in os.environ
+        assert argv == ["--config", str(path)]
+        loader.apply_config_override(path)
+        mail = mail_config()
+        if value:
+            assert mail and mail.host == "temporary.example.net" and mail.password is None
+        else:
+            assert mail is None
+        loader.persist_current()
+        assert json.loads(path.read_text(encoding="utf-8"))["env"]["STRIX_SMTP"] == saved
+
+    monkeypatch.setattr("strix.interface.viewer.cli.run_view", check_viewer)
+    with patch("strix.interface.main.setup_console_logging"):
+        main()
+
+
+@patch.dict(os.environ, clear=True)
+def test_persistence_ignores_mail_environment_outside_cli(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "cli-config.json"
+    monkeypatch.setattr(loader, "_override", path)
+    monkeypatch.setattr(loader, "_cached", None)
+    os.environ["STRIX_SMTP"] = json.dumps({**_BASE, "username": "user", "password": "temp"})
+    os.environ["STRIX_RUN_RECORD_TIMINGS"] = "true"
+    loader.persist_current()
+    saved = json.loads(path.read_text(encoding="utf-8"))["env"]
+    assert "STRIX_SMTP" not in saved
+    assert saved["STRIX_RUN_RECORD_TIMINGS"] == "true"
 
 
 def test_starttls_precedes_login_and_report_has_only_encrypted_attachment() -> None:

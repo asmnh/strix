@@ -39,7 +39,12 @@ def validate_environment() -> None:
     settings = load_settings()
 
     if codex.subscription_model(settings.llm.model):
-        if not codex.is_authenticated():
+        try:
+            authenticated = codex.is_authenticated()
+        except codex.CredentialStoreError as exc:
+            console.print(str(exc), style="red", markup=False)
+            sys.exit(1)
+        if not authenticated:
             console.print(
                 f"[red]STRIX_LLM={settings.llm.model} uses your ChatGPT subscription, "
                 "but you're not signed in.[/] Run [cyan]strix auth login chatgpt[/] first."

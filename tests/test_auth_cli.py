@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from strix.config import codex
-from strix.interface import auth_cli
+from strix.interface import auth_cli, environment
 
 
 if TYPE_CHECKING:
@@ -35,6 +36,23 @@ def test_help_returns_zero() -> None:
 
 def test_status_not_signed_in() -> None:
     assert auth_cli.run_auth(["status"]) == 1
+
+
+@pytest.mark.parametrize("contents", ["{private-marker", '["private-marker"]'])
+def test_subscription_startup_reports_invalid_store(
+    contents: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    codex.AUTH_PATH.parent.mkdir(parents=True)
+    codex.AUTH_PATH.write_text(contents, encoding="utf-8")
+    settings = SimpleNamespace(llm=SimpleNamespace(model="chatgpt/example"))
+    monkeypatch.setattr(environment, "load_settings", lambda: settings)
+    with pytest.raises(SystemExit) as stopped:
+        environment.validate_environment()
+    assert stopped.value.code == 1
+    captured = capsys.readouterr()
+    assert "Cannot read subscription credentials" in captured.out
+    assert "private-marker" not in captured.out + captured.err
+    assert codex.AUTH_PATH.read_text(encoding="utf-8") == contents
 
 
 @pytest.mark.parametrize("command", ["status", "logout"])

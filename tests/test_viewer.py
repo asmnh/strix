@@ -499,6 +499,15 @@ def test_viewer_mail_requires_session_and_fixed_recipient(
         mail.send_report.assert_called_once_with(
             "past", "unknown target", "report.pdf", b"encrypted"
         )
+        mail.send_report.side_effect = OSError("private SMTP response")
+        status, response = _post(url, path, body, cookie=cookie)
+        assert status == 502
+        assert json.loads(response) == {
+            "error": "mail_failed",
+            "filename": "report.pdf",
+            "password": "browser-only",
+        }
+        assert mail.send_report.call_count == 2  # No automatic retry.
         path = "/api/mail/feedback"
         assert _post(url, path, {"message": "hello"})[0] == 403
         assert _post(url, path, {"message": "x" * 5001}, cookie=cookie)[0] == 400

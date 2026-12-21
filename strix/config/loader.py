@@ -27,11 +27,21 @@ logger = logging.getLogger(__name__)
 _DEFAULT_PATH: Path = Path.home() / ".strix" / "cli-config.json"
 _override: Path | None = None
 _cached: Settings | None = None
+_smtp_override: str | None = None
 
 # Model, API key, and API base describe one provider connection. When the shell
 # changes any of them, the stored values of the others no longer belong together
 # and are dropped rather than mixed with the new value.
 _LINKED_LLM_FIELDS = ("model", "api_key", "api_base")
+
+
+def isolate_smtp_environment() -> None:
+    """Keep the CLI's mail override in memory before any child processes start."""
+    global _smtp_override, _cached  # noqa: PLW0603
+    for key in tuple(os.environ):
+        if key.upper() == "STRIX_SMTP":
+            _smtp_override = os.environ.pop(key)
+            _cached = None
 
 
 def load_settings() -> Settings:
@@ -43,6 +53,10 @@ def load_settings() -> Settings:
     if _cached is None:
         source_path = _override or _DEFAULT_PATH
         init_kwargs: dict[str, Any] = _read_json_overrides(source_path)
+        if _smtp_override is not None:
+            # A later --config selection must still honor the complete override,
+            # including an empty value that disables mail for this invocation.
+            init_kwargs.setdefault("integrations", {})["smtp"] = _smtp_override
         _cached = Settings(**init_kwargs)
         logger.debug(
             "load_settings: resolved (override=%s, file_used=%s, json_keys=%d)",
@@ -68,6 +82,7 @@ def persist_current() -> None:
     run that gets its settings from the file does not erase them. An env
     var set to the empty string clears the field from the file. A change to
     any linked LLM connection var drops the whole stored connection first.
+    SMTP overrides never change the saved mail configuration.
     """
     s = load_settings()
     target = _override or _DEFAULT_PATH
@@ -90,6 +105,8 @@ def persist_current() -> None:
             continue
         for finfo in type(sub_model).model_fields.values():
             aliases = [alias.upper() for alias in _aliases_for(finfo)]
+            if "STRIX_SMTP" in aliases:
+                continue
             active = next((alias for alias in aliases if alias in os.environ), None)
             if active is None:
                 continue
