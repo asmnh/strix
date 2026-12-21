@@ -231,6 +231,9 @@ ExaSearchType = Literal["auto", "fast", "instant", "deep-lite", "deep", "deep-re
 class IntegrationSettings(BaseSettings):
     model_config = _BASE_CONFIG
 
+    # One atomic connection, never merge credentials across servers. Validate
+    # in the viewer so invalid mail settings cannot prevent local viewing.
+    smtp: Any = Field(default=None, alias="STRIX_SMTP", repr=False, exclude=True)
     perplexity_api_key: str | None = Field(
         default=None,
         alias="PERPLEXITY_API_KEY",

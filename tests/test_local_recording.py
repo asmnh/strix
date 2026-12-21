@@ -36,6 +36,8 @@ def test_no_analytics_or_hosted_services() -> None:
     assets = list((viewer / "static").rglob("*.js"))
     assert assets
     files.extend(assets)
+    files.extend((viewer / "static").rglob("*.html"))
+    files.extend((viewer / "frontend/public").rglob("*.html"))
     files.extend((viewer / "frontend/src").rglob("*.ts*"))
     for path in files:
         source = path.read_text(encoding="utf-8")

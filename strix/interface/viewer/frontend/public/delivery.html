@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Export &amp; mail · Strix</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #090909; color: #ededed; font: 15px/1.5 system-ui, sans-serif }
+    main { max-width: 640px; padding: 48px 20px; margin: auto; overflow-wrap: anywhere }
+    header { color: #5eead4; font-weight: 600 }
+    h1 { font-size: 26px; letter-spacing: -.04em; margin: 8px 0 0 }
+    h2 { font-size: 17px; margin: 0 0 8px }
+    p { margin: 4px 0 16px; color: #b6b6b6 }
+    section { border: 1px solid #303030; background: #141414; padding: 22px; border-radius: 14px; margin-top: 20px }
+    button, a { display: inline-block; font: inherit; font-weight: 550; padding: 9px 14px;
+      border-radius: 8px; border: 1px solid #414141; background: #252525; color: inherit;
+      cursor: pointer; margin: 4px 6px 4px 0; text-decoration: none }
+    button:hover, a:hover { border-color: #5eead4 }
+    #download { background: #5eead4; color: #061c1a }
+    button:disabled { opacity: .55; cursor: wait }
+    textarea, code { padding: 12px; margin: 8px 0; background: #090909; color: #ededed;
+      border: 1px solid #414141; border-radius: 8px; width: 100%; display: block }
+    textarea { resize: vertical; font: inherit }
+    code { color: #5eead4; user-select: all; font-size: 16px }
+    [role=alert] { color: #fbbf80 }
+    [role=status]:not(:empty) { margin-top: 12px }
+    [hidden] { display: none !important }
+  </style>
+</head>
+<body>
+  <main>
+    <header>Strix / Export &amp; mail</header>
+    <h1 id="run">Loading run…</h1>
+    <p id="target"></p>
+    <div role="alert" id="notice"></div>
+    <section id="report" hidden>
+      <h2>Encrypted PDF</h2>
+      <p id="description">Each export creates a new password. Save it before closing this tab.</p>
+      <div id="actions">
+        <p id="recipient" hidden></p>
+        <button id="download" type="button">Download PDF</button>
+        <button id="email" type="button" hidden>Email PDF</button>
+      </div>
+      <div role="status" id="progress"></div>
+      <div id="result" hidden>
+        <code id="password"></code>
+        <p>Keep this password separate from the file. It cannot be recovered.</p>
+        <a id="retry" hidden>Download this copy again</a>
+        <button id="again" type="button">New export</button>
+      </div>
+    </section>
+    <section id="feedback" hidden>
+      <h2>Feedback</h2>
+      <p id="inbox"></p>
+      <label for="message">Message, including your contact address if you want a reply</label>
+      <textarea id="message" rows="4" maxlength="5000" autocomplete="off"></textarea>
+      <button id="submit" type="button">Send feedback</button>
+      <div role="status" id="feedback-status"></div>
+    </section>
+  </main>
+  <script type="module">
+    const byId = id => document.getElementById(id);
+    const errors = {
+      forbidden: "Open this page from your authorized viewer session.",
+      busy: "An export or delivery is in progress. Try again shortly.",
+      unknown_run: "The selected run is unavailable.",
+      run_not_finished: "Wait until the run finishes and reload this page.",
+      mail_disabled: "This destination is disabled. Check STRIX_SMTP.",
+      invalid_message: "Enter a message of up to 5,000 characters.",
+      pdf_failed: "Could not render the PDF. Check the report data and PDF dependencies.",
+      mail_failed: "SMTP delivery could not be confirmed. Check the mailbox and server settings."
+    };
+    async function request(url, body) {
+      const response = await fetch(url, body ? {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+      } : {});
+      const data = await response.json();
+      if (!response.ok) throw new Error(errors[data.error] || "Request failed. Check the viewer.");
+      return data;
+    }
+    function busy(value) {
+      for (const button of document.querySelectorAll("button")) button.disabled = value;
+      byId("message").disabled = value;
+    }
+    async function exportReport(run, mail) {
+      busy(true);
+      byId("progress").textContent = mail ? "Encrypting and sending…" : "Encrypting…";
+      try {
+        const data = await request(mail ? "/api/mail/report" : "/api/export/pdf", {run});
+        byId("password").textContent = data.password;
+        byId("actions").hidden = true;
+        byId("result").hidden = false;
+        byId("progress").textContent = mail ? "SMTP accepted the report. PDF password" : "PDF password";
+        if (!mail) {
+          const bytes = Uint8Array.from(atob(data.pdf), c => c.charCodeAt(0));
+          const link = byId("retry");
+          link.href = URL.createObjectURL(new Blob([bytes], {type: "application/pdf"}));
+          link.download = data.filename;
+          link.hidden = false;
+          link.click();
+        }
+      } catch (error) {
+        byId("progress").textContent = error.message;
+      } finally {
+        busy(false);
+      }
+    }
+    byId("again").onclick = () => {
+      const link = byId("retry");
+      if (!link.hidden) URL.revokeObjectURL(link.href);
+      link.removeAttribute("href");
+      link.hidden = true;
+      byId("progress").textContent = "";
+      byId("password").textContent = "";
+      byId("result").hidden = true;
+      byId("actions").hidden = false;
+    };
+    byId("submit").onclick = async () => {
+      const message = byId("message").value.trim();
+      const status = byId("feedback-status");
+      if (!message) {
+        status.textContent = errors.invalid_message;
+        return;
+      }
+      busy(true);
+      status.textContent = "Sending…";
+      try {
+        await request("/api/mail/feedback", {message});
+        byId("message").value = "";
+        status.textContent = "SMTP accepted the feedback.";
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        busy(false);
+      }
+    };
+    try {
+      const run = new URLSearchParams(location.search).get("run");
+      const data = await request("/api/delivery" + (run ? "?run=" + encodeURIComponent(run) : ""));
+      byId("run").textContent = data.name;
+      byId("target").textContent = data.target;
+      byId("report").hidden = false;
+      if (!data.finished) {
+        byId("actions").hidden = true;
+        byId("description").textContent = errors.run_not_finished;
+      }
+      byId("download").onclick = () => exportReport(data.run, false);
+      if (data.report_to) {
+        byId("recipient").textContent = "Email goes to " + data.report_to +
+          ". The subject includes the run name and target. The password stays here.";
+        byId("recipient").hidden = false;
+        byId("email").hidden = false;
+        byId("email").onclick = () => exportReport(data.run, true);
+      }
+      if (data.feedback_to) {
+        byId("feedback").hidden = false;
+        byId("inbox").textContent = "Only the message below goes to " + data.feedback_to + ".";
+      }
+      if (data.invalid) byId("notice").textContent = "Mail disabled. Check STRIX_SMTP and CLI settings.";
+      if (data.plaintext) byId("notice").textContent =
+        "SMTP TLS is off. Mail and any login credentials can travel in cleartext.";
+    } catch (error) {
+      byId("run").textContent = "Run unavailable";
+      byId("notice").textContent = error.message;
+    }
+  </script>
+</body>
+</html>

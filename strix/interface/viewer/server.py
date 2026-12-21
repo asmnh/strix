@@ -1,9 +1,7 @@
 """Local HTTP server that serves the viewer SPA and a run's data from disk.
 
 Design notes:
-- Uses only the standard library (no new runtime dependency). The workload is
-  serving static files plus a handful of JSON reads off disk, so an async stack
-  buys nothing here.
+- Uses the standard library HTTP server. PDF dependencies load on export only.
 - The browser polls the JSON endpoints (~1s) rather than using SSE: a finished
   run stops polling, and short-lived polls survive sleep/network blips without
   server-side connection state, which suits a stdlib ThreadingHTTPServer.
@@ -14,6 +12,7 @@ Design notes:
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import mimetypes
@@ -27,6 +26,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 from strix.core.paths import run_record_path
+from strix.interface.viewer.delivery import mail_config
 from strix.interface.viewer.transcript import (
     build_run_state,
     primary_target,
@@ -146,6 +146,15 @@ class _ViewerState:
         self.steer_handler = steer_handler
         self.approval_state = approval_state
         self.approval_decide = approval_decide
+        self.delivery_lock = threading.Lock()
+        self.mail_invalid = False
+        try:
+            self.mail = mail_config()
+        except (ValueError, OSError):
+            # Never include the raw settings or validation exception in logs.
+            self.mail = None
+            self.mail_invalid = True
+            logger.warning("Check STRIX_SMTP and CLI settings. Viewer mail is disabled.")
         # Unguessable per-process capability. It is minted here, printed/opened
         # for the operator who started the server (see ``authorized_url``), and
         # exchanged for a session cookie only when presented on the initial page
@@ -200,6 +209,8 @@ def _make_handler(state: _ViewerState) -> type[BaseHTTPRequestHandler]:
                     self._handle_steer()
                 elif path == "/api/approvals/decide":
                     self._handle_approval_decision()
+                elif path in {"/api/export/pdf", "/api/mail/report", "/api/mail/feedback"}:
+                    self._handle_delivery(path)
                 else:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown endpoint"})
             except BrokenPipeError:
@@ -227,6 +238,86 @@ def _make_handler(state: _ViewerState) -> type[BaseHTTPRequestHandler]:
             except (ValueError, RecursionError):
                 return {}
             return body if isinstance(body, dict) else {}
+
+        def _handle_delivery(self, path: str) -> None:
+            if not self._has_session():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
+                return
+            if self.headers.get_content_type() != "application/json":
+                self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "json_required"})
+                return
+            body = self._read_body()
+            if not state.delivery_lock.acquire(blocking=False):
+                self._send_json(HTTPStatus.CONFLICT, {"error": "busy"})
+                return
+            try:
+                if path == "/api/mail/feedback":
+                    self._send_feedback(body)
+                else:
+                    self._export_report(body, email=path == "/api/mail/report")
+            finally:
+                state.delivery_lock.release()
+
+        def _send_feedback(self, body: dict[str, Any]) -> None:
+            mail = state.mail
+            if not mail or not mail.feedback_to:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "mail_disabled"})
+                return
+            text = body.get("message")
+            if (
+                set(body) != {"message"}
+                or not isinstance(text, str)
+                or not text.strip()
+                or len(text) > 5000
+            ):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_message"})
+                return
+            try:
+                mail.send_feedback(text.strip())
+            except Exception:  # noqa: BLE001 - SMTP errors can contain private server replies
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": "mail_failed"})
+                return
+            self._send_json(HTTPStatus.OK, {"ok": True})
+
+        def _export_report(self, body: dict[str, Any], *, email: bool) -> None:
+            mail = state.mail if email else None
+            if email and (not mail or not mail.report_to):
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "mail_disabled"})
+                return
+            name = body.get("run")
+            if set(body) != {"run"} or not isinstance(name, str) or not name:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_run"})
+                return
+            run = resolve_run_dir(state.base_dir, name)
+            if run is None:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown_run"})
+                return
+            summary = read_run_summary(run)
+            if not summary.get("finished"):
+                self._send_json(HTTPStatus.CONFLICT, {"error": "run_not_finished"})
+                return
+            try:
+                from strix.interface.viewer import report_pdf  # noqa: PLC0415
+
+                pdf, password, filename = report_pdf.build_encrypted_report(run)
+            except Exception:  # noqa: BLE001 - keep rendering errors and report text private
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "pdf_failed"})
+                return
+            result = {"filename": filename, "password": password}
+            if mail:
+                try:
+                    mail.send_report(
+                        str(summary.get("run_name") or name),
+                        primary_target(summary) or "unknown target",
+                        filename,
+                        pdf,
+                    )
+                except Exception:  # noqa: BLE001 - do not disclose the SMTP exchange
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": "mail_failed"})
+                    return
+            else:
+                result["pdf"] = base64.b64encode(pdf).decode("ascii")
+            self._send_json(HTTPStatus.OK, result)
 
         def _handle_api(self, path: str, query: dict[str, list[str]]) -> None:
             # The local session authorizes the entire run root, including its count.
@@ -256,7 +347,23 @@ def _make_handler(state: _ViewerState) -> type[BaseHTTPRequestHandler]:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown run"})
                 return
 
-            if path == "/api/run":
+            if path == "/api/delivery":
+                summary = read_run_summary(run_dir)
+                mail = state.mail
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "run": run_dir.name,
+                        "name": summary.get("run_name") or run_dir.name,
+                        "target": primary_target(summary) or "unknown target",
+                        "finished": summary.get("finished", False),
+                        "report_to": mail.report_to if mail else None,
+                        "feedback_to": mail.feedback_to if mail else None,
+                        "plaintext": bool(mail and mail.tls == "none"),
+                        "invalid": state.mail_invalid,
+                    },
+                )
+            elif path == "/api/run":
                 self._send_json(HTTPStatus.OK, read_run_summary(run_dir))
             elif path == "/api/vulnerabilities":
                 self._send_json(HTTPStatus.OK, read_vulnerabilities(run_dir))

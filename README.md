@@ -87,7 +87,9 @@ strix view
 strix view my-run-name
 ```
 
-Keep the viewer URL and cookie private. A session can read all eligible runs in the same directory and may allow live steering and approvals. See the [viewer guide](docs/usage/viewer.mdx).
+Choose **Export & mail** in the viewer to download an encrypted PDF of a finished run. Optional report and feedback delivery uses [your SMTP configuration](docs/advanced/configuration.mdx#viewer-mail). Email is off by default.
+
+Keep the viewer URL and cookie private. A session can read and export all eligible runs in the same directory and may allow mail, live steering and approvals. See the [viewer guide](docs/usage/viewer.mdx).
 
 ---
 

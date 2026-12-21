@@ -247,6 +247,35 @@ strix --target ./app --config /path/to/config.json
 }
 ```
 
+## Viewer mail
+
+Email is off by default. Local PDF downloads work without mail settings. To enable either destination, add `STRIX_SMTP` to the existing `env` object in `~/.strix/cli-config.json` or the file selected by `--config`. Restart the viewer after changing settings.
+
+```json
+{
+  "env": {
+    "STRIX_SMTP": {
+      "host": "smtp.example.net",
+      "port": 587,
+      "tls": "starttls",
+      "sender": "strix@example.net",
+      "username": "strix@example.net",
+      "password": "replace-with-mail-password",
+      "report_to": "reports@example.net",
+      "feedback_to": "feedback@example.net"
+    }
+  }
+}
+```
+
+- Supply a hostname or IP address, an integer port from 1 through 65535, a sender and at least one recipient. Use one bare email address per field. Omit either recipient to disable that action. The browser cannot supply a different destination.
+- The default `starttls` requires a successful upgrade before login or sending. Use `implicit` for TLS from connection start. Both verify the server certificate using the system trust store. Neither falls back to plaintext.
+- Use `none` only for an explicitly trusted plaintext relay. This exposes mail headers, feedback and any credentials on the connection. Report attachments remain encrypted.
+- Set both `username` and `password` for SMTP authentication or omit both for a relay that accepts unauthenticated submissions. Use printable ASCII credentials with the built-in SMTP client.
+- Configuration validation happens locally. Invalid settings disable both mail actions. The viewer connects only on an explicit send. It never uses the upstream relay.
+
+You can also supply `STRIX_SMTP` as a JSON string in the environment. It replaces the entire saved mail configuration. A scan can persist environment settings, including credentials, in the active configuration file. Prefer an owner-only file over exporting secrets to child processes. For a separate viewer-only configuration, use `strix view --config /path/to/viewer.json`.
+
 ## Example Setup
 
 ```bash
@@ -270,5 +299,5 @@ export STRIX_SANDBOX_EXECUTION_TIMEOUT="300"
 - The configured provider determines where model requests go. This fork does not restrict requests to private endpoints or prompt for separate permission before contacting a hosted provider. Review saved settings as well as environment variables. Docker, search, MCP, Git and other integrations can make independent network requests.
 - Local reports, saved settings and provider credentials remain on disk. Keep them private. The local viewer session covers eligible runs under the same run directory. Keep viewer links and cookies private.
 - Settings and subscription credentials may be symlinks to regular files. Use links you control. Saving replaces the target atomically and preserves the link. The target directory must be writable. New credential files use owner-only permissions on POSIX. Signing out clears a linked subscription store without removing the link.
-- Strix analytics, email confirmation, report relay and platform accounts are removed. Existing local credentials and records are not deleted. Optional timing data stays in local records.
+- Strix analytics, email confirmation, the hosted report relay and platform accounts are removed. Optional viewer mail goes directly to your SMTP server. Existing local credentials and records are not deleted. Optional timing data stays in local records.
 - The CLI has no built-in updater or background version check. Installing an upstream release separately can replace this fork. Container image downloads and third-party software have their own update behavior.

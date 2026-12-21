@@ -10,8 +10,10 @@ from typing import TYPE_CHECKING
 from rich.console import Console
 from rich.markup import escape
 
+from strix.config import apply_config_override
 from strix.core.paths import RUNS_DIR_NAME, runs_base_dir
 from strix.interface.terminal_text import sanitize_terminal_text
+from strix.interface.utils import validate_config_file
 from strix.interface.viewer.server import (
     authorized_url,
     bundle_is_built,
@@ -57,7 +59,12 @@ def run_view(argv: list[str]) -> None:
         action="store_true",
         help="Do not open the browser automatically.",
     )
+    parser.add_argument(
+        "--config", help="Use this JSON settings file instead of ~/.strix/cli-config.json."
+    )
     args = parser.parse_args(argv)
+    if args.config:
+        apply_config_override(validate_config_file(args.config))
 
     console = Console()
 
@@ -89,7 +96,8 @@ def run_view(argv: list[str]) -> None:
     # wrap into the (long, tokened) link -- that keeps it selectable/copyable.
     console.print(f"  [#60a5fa]{open_url}[/]", soft_wrap=True)
     console.print("[dim]Keep this link private. It grants access to saved run history.[/]")
-    console.print("[dim]Standalone viewing is read-only. Press Ctrl-C to stop the viewer.[/]")
+    console.print("[dim]The viewer can export reports and send configured mail.[/]")
+    console.print("[dim]Press Ctrl-C to stop the viewer.[/]")
     console.print()
 
     try:

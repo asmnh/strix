@@ -144,6 +144,10 @@ hiddenimports = [
     'strix.report.writer',
     'strix.interface.viewer',
     'strix.interface.viewer.cli',
+    'strix.interface.viewer.delivery',
+    'strix.interface.viewer.report_pdf',
+    'reportlab',
+    'pypdf',
     'strix.interface.viewer.server',
     'strix.interface.viewer.transcript',
     'cryptography',
@@ -174,6 +178,11 @@ hiddenimports += collect_submodules('google.oauth2')
 hiddenimports += collect_submodules('rich')
 hiddenimports += collect_submodules('pydantic')
 hiddenimports += collect_submodules('pygments')
+# The report renderer loads fonts, renderers and Pillow plugins dynamically.
+hiddenimports += collect_submodules('reportlab')
+datas += collect_data_files('reportlab')
+hiddenimports += collect_submodules('PIL')
+datas += collect_data_files('PIL')
 
 excludes = [
     # Sandbox-only packages

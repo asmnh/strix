@@ -11,7 +11,7 @@ strix view my-run-name                        # a specific run under ./strix_run
 strix view --host 0.0.0.0 --port 8080 --no-open
 ```
 
-The bundled dashboard reads local run files. It has no account sign-in, email verification, report relay or feedback service. Keep the listener on loopback.
+The bundled dashboard reads local run files. No account or email verification is required. Keep the listener on loopback.
 
 ## Options
 
@@ -31,6 +31,10 @@ The bundled dashboard reads local run files. It has no account sign-in, email ve
   Do not open the browser automatically.
 </ParamField>
 
+<ParamField path="--config" type="string">
+  Use this JSON configuration file instead of `~/.strix/cli-config.json`. Environment overrides still apply.
+</ParamField>
+
 ## What Is In The Dashboard
 
 - **Overview** — run status, target, and a severity breakdown of everything found so far.
@@ -38,12 +42,24 @@ The bundled dashboard reads local run files. It has no account sign-in, email ve
 - **Agent graph** — a live map of the multi-agent team, and what each agent is doing.
 - **Steering** — send instructions to a live scan to redirect the agents during the run. Steering works only in the dashboard the running scan opens. A standalone `strix view` has no live scan to steer.
 - **History** — a local session can browse runs in the same run directory, including transcripts and saved approval history.
-- **Reports** — read the local Markdown report.
+- **Reports** — read the local Markdown report or open **Export & mail** for an encrypted PDF.
+
+## Export and mail
+
+Select a run and open **Export & mail** next to the run switcher. Check the run and target in the new tab. A finished run can be exported even if it ended early. Its PDF only contains results recorded before it stopped.
+
+- **Download PDF** renders and encrypts the report locally with AES-256. No SMTP settings are required. If the browser blocks the automatic download, choose **Download this copy again**.
+- **Email PDF** sends an encrypted attachment to the configured report address. The subject and message include the run name and target in clear text for filing. The attachment password never goes into the email.
+- **Send feedback** sends only the text you enter to the configured feedback mailbox. Include a contact address in the message if you want a reply.
+
+Each export creates a new password. Save it before starting another export or closing the tab. The viewer does not save passwords to disk. A successful SMTP submission means the server accepted the message. Delivery to the mailbox may still fail.
+
+Mail actions appear only for configured destinations. See [viewer mail settings](/advanced/configuration#viewer-mail). The 64 KiB limit applies to incoming control requests. PDFs are generated on the server and can be larger.
 
 ## Sharing The Link
 
 <Warning>
-  Treat the printed URL and session cookie as secrets. They authorize the full run directory and any available live steering and approval controls. Use separate run roots for different audiences.
+  Treat the printed URL and session cookie as secrets. They authorize the full run directory, PDF export, configured mail actions and any available live steering and approval controls. The viewer uses HTTP, even when SMTP uses TLS. Keep access local or use a protected connection. Use separate run roots for different audiences.
 </Warning>
 
 To reach the viewer from another machine, start it with `--host 0.0.0.0` and replace `0.0.0.0` in the printed URL with a reachable IP address or hostname. Restrict the port with your firewall. A request without the token-derived session cannot read run data.

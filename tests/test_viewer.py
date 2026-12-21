@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -9,11 +10,13 @@ import sqlite3
 import urllib.error
 import urllib.request
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 from urllib.parse import urlsplit
 
 from strix.core.paths import latest_run_dir, runs_base_dir
 from strix.interface.viewer import server
 from strix.interface.viewer.cli import _state_label, run_view
+from strix.interface.viewer.delivery import MailConfig
 from strix.interface.viewer.server import serve
 from strix.interface.viewer.transcript import (
     build_run_state,
@@ -433,6 +436,77 @@ def test_history_requires_only_local_session(
         _, _, body = _get(url + "/api/run?run=older", cookie=cookie)
         assert json.loads(body)["run_name"] == "older"
         assert _get_status(url + "/api/capabilities", cookie=cookie) == 200
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_local_export_with_invalid_mail(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _bundle(tmp_path, monkeypatch)
+    run = _make_run(tmp_path, "one", status="completed", end_time="2026-01-01T00:00:00Z")
+    _make_run(tmp_path, "live", status="running", end_time=None)
+    monkeypatch.setattr(server, "mail_config", Mock(side_effect=ValueError("private")))
+    render = Mock(return_value=(b"encrypted", "browser-only", "report.pdf"))
+    monkeypatch.setattr("strix.interface.viewer.report_pdf.build_encrypted_report", render)
+    httpd, url, token = serve(run, open_browser=False)
+    try:
+        assert _get_status(url + "/api/delivery") == 403
+        cookie = _session_cookie(url, token)
+        info = json.loads(_get(url + "/api/delivery", cookie=cookie)[2])
+        assert info["invalid"] and not info["report_to"] and not info["feedback_to"]
+        path = "/api/export/pdf"
+        assert _post(url, path, {"run": "one"})[0] == 403
+        assert _post(url, path, {"run": "../one"}, cookie=cookie)[0] == 404
+        assert _post(url, path, {"run": "live"}, cookie=cookie)[0] == 409
+        assert _post(url, path, {"run": "x" * 65536}, cookie=cookie)[0] == 400
+        assert _post(url, "/api/mail/report", {"run": "one"}, cookie=cookie)[0] == 403
+        assert _post(url, "/api/mail/feedback", {"message": "hello"}, cookie=cookie)[0] == 403
+        render.assert_not_called()
+        status, response = _post(url, path, {"run": "one"}, cookie=cookie)
+        result = json.loads(response)
+        assert status == 200 and result["password"] == "browser-only"
+        assert base64.b64decode(result["pdf"]) == b"encrypted"
+        render.assert_called_once_with(run)
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_viewer_mail_requires_session_and_fixed_recipient(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _bundle(tmp_path, monkeypatch)
+    run = _make_run(tmp_path, "one", status="running", end_time=None)
+    past = _make_run(tmp_path, "past", status="completed", end_time="2026-01-01T00:00:00Z")
+    mail = Mock(spec=MailConfig, report_to="a@example.net", feedback_to="b@example.net")
+    mail.tls = "starttls"
+    monkeypatch.setattr(server, "mail_config", lambda: mail)
+    render = Mock(return_value=(b"encrypted", "browser-only", "report.pdf"))
+    monkeypatch.setattr("strix.interface.viewer.report_pdf.build_encrypted_report", render)
+    httpd, url, token = serve(run, open_browser=False)
+    try:
+        cookie = _session_cookie(url, token)
+        path = "/api/mail/report"
+        body = {"run": "past"}
+        assert _post(url, path, body)[0] == 403
+        assert _post(url, path, {**body, "to": "other@example.net"}, cookie=cookie)[0] == 400
+        assert _post(url, path, {"run": "one"}, cookie=cookie)[0] == 409
+        render.assert_not_called()
+        status, response = _post(url, path, body, cookie=cookie)
+        assert status == 200
+        assert json.loads(response) == {"filename": "report.pdf", "password": "browser-only"}
+        render.assert_called_once_with(past)
+        mail.send_report.assert_called_once_with(
+            "past", "unknown target", "report.pdf", b"encrypted"
+        )
+        path = "/api/mail/feedback"
+        assert _post(url, path, {"message": "hello"})[0] == 403
+        assert _post(url, path, {"message": "x" * 5001}, cookie=cookie)[0] == 400
+        assert _post(url, path, {"message": "hello"}, cookie=cookie)[0] == 200
+        mail.send_feedback.assert_called_once_with("hello")
+        mail.send_feedback.side_effect = OSError("private")
+        status, response = _post(url, path, {"message": "hello"}, cookie=cookie)
+        assert status == 502 and b"private" not in response
     finally:
         httpd.shutdown()
         httpd.server_close()

@@ -241,6 +241,14 @@ export default function App() {
             </div>
             {run && <LiveIndicator finished={run.finished} />}
             <div className="ml-auto flex items-center gap-3">
+              <a
+                className="text-sm text-white hover:underline"
+                href={"./delivery.html" + (activeRun ? "?run=" + encodeURIComponent(activeRun) : "")}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Export &amp; mail
+              </a>
               {runs && runs.runs.length > 0 && (
                 <RunSwitcher
                   runs={runs}
